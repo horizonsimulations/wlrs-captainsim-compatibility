@@ -7,7 +7,7 @@
 | Item | State |
 | --- | --- |
 | Testing branch | `Reworked-AP-Logic` |
-| Last verified Community install | `af463d1`, 366 files verified, awaiting pilot test |
+| Last verified Community install | `2649870`, 366 files verified, awaiting pilot test |
 | Known good qualities to preserve | Earlier runway starts, manual handling and in-flight displays |
 | Recent changes | AP-11 and AP-12 through `7a89573`, PFD and EICAS through `ce6d25e`, linked cockpit FD controls in `af463d1` |
 | Protected reference | `codex/b77w-pre-ap-backup` at `d5a36a8`. Compare with `git diff` or `git show`. Never advance it. |
@@ -22,11 +22,18 @@ Assignments below are proposed until a contributor acknowledges a task. The firs
 | ID | Lead | Status | Next result |
 | --- | --- | --- | --- |
 | FD-01 | Codex and pilot | Installed, live test pending | Verify linked switch motion, FD bars, FMA and mode release on both sides. |
-| FLCH-01 | Codex | Next investigation | Identify the first command that activates FLCH on the ground. Separate native FLC, displayed FLCH SPD and the MCP light. |
-| TOGA-01 | Guidance reviewer | Open for read-only tracing | Locate the delay between switch input, THR REF, lever motion and engine response. Hand evidence to Codex before editing shared guidance files. |
-| TEST-01 | Test contributor | Open | Turn the earlier in-memory checks into repeatable tests outside the aircraft package. Start with FD and FLCH transitions. |
+| FLCH-01 | Codex and pilot | Installed, live test pending | Verify runway start, MCP light, FMA, armed VNAV, FD-only climb and touchdown. |
+| TOGA-01 | Codex and pilot | Installed, live test pending | Compare switch-to-THR REF delay, lever travel and engine spool. Also check SPD and approach for oscillations. |
+| TEST-01 | Test contributor | Started | Run `node scripts/test-b77w-guidance.cjs` from the repository root. Add the earlier FD and altitude cases next. |
 | DISP-01 | Claude or display contributor | Open for review | Verify the latest PFD, AIR, ELEC and INFO changes. Inventory STAT oxygen and status-message sources and ND position trend support. |
 | PKG-01 | Codex | Before next package automation | Add a repeatable B77W-only layout and install check. Verify the source directory first. |
+
+### Installed changes and rollback
+
+- `8e303b6` inhibits ground FLCH before changing targets, modes or annunciations. A ground FLCH input previously cancelled armed VNAV. The TO/GA helper could command native FLC from vertical speed alone. The pilot's exact initial trigger remains unconfirmed. The airborne 900 fpm helper and 400 ft VNAV transition remain.
+- `19b9927` processes native TO/GA changes without waiting for the 500 ms AP cycle. The installed Asobo engine template already sends the native toggle. Avoid adding a second one through the FMC. Test with A/T armed below 50 kt and verify HOLD at 80 kt. See LATAM FCOM 4.20.11.
+- `2649870` changes only the autothrottle movement limit and package metadata. The old value was 0.10. The installed CS 1.4 B77W uses 0.15. This affects all A/T modes. Revert this commit first if speed control hunts or approach thrust becomes abrupt. Keep the timing fix for comparison.
+- The new offline harness exercises actual FMC and selector logic with simulated feedback. It cannot measure cockpit animations, native throttle travel or engine spool. No live pass has been recorded for these changes.
 
 ### First live session
 

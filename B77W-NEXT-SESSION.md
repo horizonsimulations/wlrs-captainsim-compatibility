@@ -1,8 +1,8 @@
 # B77W next session — Autopilot first
 
-## Claude and Codex handoff — linked FD build installed
+## Claude and Codex handoff — FD, ground FLCH and TO/GA changes installed
 
-**Read [plan.md](plan.md) first for current assignments and architecture permissions.** The pilot runs MSFS. The table preserves the original reports. The linked FD fix is awaiting a live test. Ground FLCH and slow TO/GA remain open.
+**Read [plan.md](plan.md) first for current assignments, rollback points and architecture permissions.** The pilot runs MSFS. The table preserves the original reports. All three changes await live confirmation on aircraft build `2649870`.
 
 | Priority | Pilot observation | First check on resume |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 
 ### Build and coordination
 
-- Codex installed `af463d1` and verified 366 files. It includes the display changes through `ce6d25e`. The pilot reported the symptoms after AP-12 (`7a89573`). Confirm the installed revision before each test.
+- Codex installed `2649870` and verified 366 files. It includes the display changes through `ce6d25e`, linked FD controls from `af463d1`, ground FLCH inhibition and faster TO/GA handling. Run `node scripts/test-b77w-guidance.cjs` before changing guidance. Confirm the installed revision before each test.
 - Pre-AP and the installed CS 1.4 interior both used FD 1 for both switches. The new cockpit click toggles FD 1 from off and clears whichever channels are active from on. Both animations follow the same combined state as the shared PFD. The indexed inputs remain available for hardware. Test both switches and external inputs separately.
 - Preserve original comments, external mappings and tested workarounds. Architecture changes, moves and splits are authorized under the coordination rules in [plan.md](plan.md).
 - Start with a read-only comparison. Use `docs/b777-research-index.md`, the pilot's LATAM FCOM (`25610915.pdf`, Automatic Flight, PDF pp. 597–605 and 627–630) and the MSFS SDK. Document observations separately from suspected causes.
