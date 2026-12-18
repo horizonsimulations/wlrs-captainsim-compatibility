@@ -1,6 +1,6 @@
 # B77W development plan
 
-**Start here for Codex, Claude and other contributors.** Codex directs integration and architecture. The pilot runs MSFS and decides when a build is ready for promotion. The goal is a predictable flight from cold start to shutdown, with responsive controls, smooth guidance and displays that agree with the aircraft.
+**Start here for Codex, Claude, AntiGravity and Grok Build in Cursor.** Codex directs integration and architecture. The pilot runs MSFS and decides when a build is ready for promotion. The goal is a predictable flight from cold start to shutdown, with responsive controls, smooth guidance and displays that agree with the aircraft.
 
 ## Current build
 
@@ -17,16 +17,42 @@ Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b
 
 ## Work queue
 
-Assignments below are proposed until a contributor acknowledges a task. The first three items take priority over new AP features. The display and test tracks can proceed independently.
+Claude and AntiGravity acknowledged their assignments in planning sessions. Implementation has not started. Grok Build is reserved until Cursor setup is complete. Use `349b3c2` as the assignment baseline and record the actual starting commit in each handoff. The installed aircraft remains `2649870`.
 
 | ID | Lead | Status | Next result |
 | --- | --- | --- | --- |
 | FD-01 | Codex and pilot | Installed, live test pending | Verify linked switch motion, FD bars, FMA and mode release on both sides. |
 | FLCH-01 | Codex and pilot | Installed, live test pending | Verify runway start, MCP light, FMA, armed VNAV, FD-only climb and touchdown. |
 | TOGA-01 | Codex and pilot | Installed, live test pending | Compare switch-to-THR REF delay, lever travel and engine spool. Also check SPD and approach for oscillations. |
-| TEST-01 | Test contributor | Started | Run `node scripts/test-b77w-guidance.cjs` from the repository root. Add the earlier FD and altitude cases next. |
-| DISP-01 | Claude or display contributor | Open for review | Verify the latest PFD, AIR, ELEC and INFO changes. Inventory STAT oxygen and status-message sources and ND position trend support. |
-| PKG-01 | Codex | Before next package automation | Add a repeatable B77W-only layout and install check. Verify the source directory first. |
+| PKG-01 | Codex | Assigned | Build a read-only B77W package verifier while waiting for pilot feedback. |
+| TEST-01 | AntiGravity | Acknowledged | Extend the offline guidance tests for linked FD controls, then altitude capture. |
+| DISP-01 | Claude | Acknowledged | Trace EICAS STAT oxygen and status messages. Review the ND position trend vector separately. |
+| MAP-01 | Grok Build via Cursor | Reserved | Document the FD, FLCH and TO/GA control paths and flag competing commands. |
+
+### Assignments for the next work session
+
+Each contributor reads this plan and the flight-test handoff first. Report the task ID, starting commit and intended files before editing. Run the existing guidance suite with `node scripts/test-b77w-guidance.cjs`. Report pre-existing failures separately. Use the handoff format below when returning results. Only Codex updates this queue, integrates changes, pushes the testing branch or deploys to Community.
+
+**Codex — integration, guidance and PKG-01**
+
+- Own the pending FD, FLCH and TO/GA investigations, shared cockpit XML, FMA, AP and FMC logic. Review pilot evidence before further tuning. Preserve the independent throttle-rate rollback.
+- First deliverable is `scripts/verify-b77w-package.cjs`. Read the active all-in-one package, check missing or duplicate paths, sizes and manifest total, and optionally compare installed files against a specified aircraft revision. Report the local version override separately. Verify a clean case and a deliberately inconsistent disposable fixture without writing to Community.
+
+**AntiGravity — TEST-01**
+
+- Edit only [scripts/test-b77w-guidance.cjs](scripts/test-b77w-guidance.cjs). Keep the existing FLCH and TO/GA coverage intact. Read the shipped XML and selector to verify the actual bindings. Avoid a test that only checks a copy of the desired logic.
+- From each initial FD state (neither, left, right, both), exercise each cockpit switch. From off, expect FD 1 on. Otherwise expect all active channels off. Check both animation targets, shared guidance, indexed hardware inputs and duplicate commands. AP must retain its modes when the last FD turns off. With AP off, release guidance only when the last FD turns off.
+- Next add climb and descent capture, changed MCP targets during capture and drift correction. Return a reproducible failing case to Codex if behavior differs. Keep runtime fixes separate. Record which animation, timing and handling checks still need MSFS.
+
+**Claude — DISP-01**
+
+- Own only `EICAS/Pages/B777_LowerEICAS_Stat.js`, `.html` and `.css` under the B77W instrument directory. Trace crew oxygen and status indications to documented sources. For each proposed field report the source, units, validity and unavailable behavior. Flag missing data for systems work.
+- Verify valid readings respond to changes and invalid data cannot masquerade as a live normal reading. Check status appearance and clearing, electrical power transitions and page re-entry. Review ND position trend support read-only and return the proposed files before starting ND changes. Preserve existing PFD and EICAS work.
+
+**Grok Build via Cursor — MAP-01, pending setup**
+
+- Once activated, edit only [docs/b777-simvars.md](docs/b777-simvars.md). Trace cockpit and external inputs through XML, FMC, selector, native feedback and displayed output for FD, FLCH and TO/GA. Include exact names, units, slot or engine index, writers, readers, trigger conditions and source paths.
+- Distinguish toggle events from explicit commands. Identify duplicate writers, delayed feedback and unresolved behavior, with a reproduction idea for each. Codex will cross-check one complete path per feature against source. No runtime edits or deployment.
 
 ### Installed changes and rollback
 
