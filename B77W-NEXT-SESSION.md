@@ -1,10 +1,25 @@
 # B77W next session — Autopilot first
 
-The installed build is the working baseline. Start with a read-only audit of the autopilot before editing the aircraft. Preserve the handling and displays that worked in manual flight.
+## Claude and Codex handoff — linked FD build installed
+
+**Read [plan.md](plan.md) first for current assignments and architecture permissions.** The pilot runs MSFS. The table preserves the original reports. The linked FD fix is awaiting a live test. Ground FLCH and slow TO/GA remain open.
+
+| Priority | Pilot observation | First check on resume |
+| --- | --- | --- |
+| 1. Flight directors | FD switches do not animate and the FD does not respond. The pilot suspects the two sides may need to be linked. | Compare AP-08 (`ff06484`) with its parent `cca95de`. Trace each click from `m773_305_interior.xml` and `B777_Autopilot.xml` through the indexed FD events, native state, animation and both PFDs. Check whether Captain Sim supports independent switching before deciding to link the sides. |
+| 2. Ground FLCH | FLCH activates on the ground with the AP disengaged. The exact trigger is unknown. | Record FD and A/T state, FMA, native FLC state and MCP light before and after each input. Trace `handleFLCPressed`, `ensureFlightLevelChange`, the VNAV path and the 900 fpm TO/GA workaround in `handleTogaMode`. Preserve valid airborne FD-only guidance. |
+| 3. TO/GA response | After pressing the throttle-mounted TO/GA switch, the pilot reports that it takes too long to go up. | Separate switch animation, event delivery, thrust-lever motion and engine N1 response. Compare `handleTogaChanged` and `activateThrustRefMode` before and after AP-12. Check the order of A/T arming, TO/GA and thrust commands. Check the later 80 kt HOLD transition separately. |
+
+### Build and coordination
+
+- Codex installed `af463d1` and verified 366 files. It includes the display changes through `ce6d25e`. The pilot reported the symptoms after AP-12 (`7a89573`). Confirm the installed revision before each test.
+- Pre-AP and the installed CS 1.4 interior both used FD 1 for both switches. The new cockpit click toggles FD 1 from off and clears whichever channels are active from on. Both animations follow the same combined state as the shared PFD. The indexed inputs remain available for hardware. Test both switches and external inputs separately.
+- Preserve original comments, external mappings and tested workarounds. Architecture changes, moves and splits are authorized under the coordination rules in [plan.md](plan.md).
+- Start with a read-only comparison. Use `docs/b777-research-index.md`, the pilot's LATAM FCOM (`25610915.pdf`, Automatic Flight, PDF pp. 597–605 and 627–630) and the MSFS SDK. Document observations separately from suspected causes.
 
 ## Flight-test handoff
 
-The pilot reported a good runway start, normal manual flight, good in-flight handling and working displays. Test 1 was broadly successful, with one major exception. **The autopilot needs serious work.** The failing modes and exact symptoms are still unknown.
+The earlier baseline had a good runway start, normal manual flight, good in-flight handling and working displays. Preserve those results. The latest AP findings are listed above.
 
 The runway screenshot shows center and right hydraulic pressures near 3,000 PSI. The left reading is obscured. EICAS shows FUEL IN CENTER with about 1,600 kg in the center tank. Check the pump switches and FCOM advisory conditions before treating this as a fault.
 
@@ -42,6 +57,6 @@ Fix the first confirmed fault in place. Repeat the same test and verify that dis
 ## Project constraints
 
 - Edit only the B77W project under `all-in-one-pack/horizonsim-captainsim-b77w-ge90` for aircraft changes.
-- Keep every original comment and preserve the architecture. Do not split or remove files without approval.
+- Keep every original comment with its logic when moving or splitting files. Keep structural changes separate from behavior fixes.
 - Prioritize logic and stability. Leave the Captain Sim base installation untouched.
 - The pilot runs live MSFS tests. Keep offline results separate from pilot-confirmed results and identify which build was tested.
