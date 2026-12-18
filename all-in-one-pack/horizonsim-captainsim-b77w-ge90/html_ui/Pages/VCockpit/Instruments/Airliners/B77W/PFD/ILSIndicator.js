@@ -354,9 +354,48 @@ class Jet_PFD_ILSIndicator extends HTMLElement {
             this.NAVIdentGroup.appendChild(this.NAVIdent);
         }
         
+        // HS-DISP: marker beacon annunciator (top right of attitude): OM cyan, MM amber, IM white
+        this.markerGroup = document.createElementNS(Avionics.SVG.NS, "g");
+        this.markerGroup.setAttribute("transform", "translate(372 92)");
+        this.markerGroup.setAttribute("visibility", "hidden");
+        this.markerCircle = document.createElementNS(Avionics.SVG.NS, "circle");
+        this.markerCircle.setAttribute("cx", "0");
+        this.markerCircle.setAttribute("cy", "0");
+        this.markerCircle.setAttribute("r", "17");
+        this.markerCircle.setAttribute("fill", "black");
+        this.markerCircle.setAttribute("stroke-width", "2");
+        this.markerGroup.appendChild(this.markerCircle);
+        this.markerText = document.createElementNS(Avionics.SVG.NS, "text");
+        this.markerText.setAttribute("x", "0");
+        this.markerText.setAttribute("y", "1");
+        this.markerText.setAttribute("font-size", "15");
+        this.markerText.setAttribute("font-family", "BoeingEFIS");
+        this.markerText.setAttribute("text-anchor", "middle");
+        this.markerText.setAttribute("alignment-baseline", "central");
+        this.markerGroup.appendChild(this.markerText);
+        this.rootSVG.appendChild(this.markerGroup);
         this.appendChild(this.rootSVG);
     }
+    updateMarkerBeacon() {
+        if (!this.markerGroup)
+            return;
+        const state = SimVar.GetSimVarValue("MARKER BEACON STATE", "Enum");
+        if (state === this.lastMarkerState)
+            return;
+        this.lastMarkerState = state;
+        const defs = { 1: ["OM", "cyan"], 2: ["MM", "#FFB000"], 3: ["IM", "white"] };
+        const def = defs[state];
+        if (!def) {
+            this.markerGroup.setAttribute("visibility", "hidden");
+            return;
+        }
+        this.markerText.textContent = def[0];
+        this.markerText.setAttribute("fill", def[1]);
+        this.markerCircle.setAttribute("stroke", def[1]);
+        this.markerGroup.setAttribute("visibility", "visible");
+    }
     update(_deltaTime) {
+            this.updateMarkerBeacon();
             
             this.updateNPS();
             if (this.gsVisible || this.locVisible || this.infoVisible) {
