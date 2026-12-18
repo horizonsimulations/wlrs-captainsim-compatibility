@@ -1238,7 +1238,9 @@ class WT_VerticalAutopilot {
     }
 
     captureAltitude(altitude) {
+        if (!Number.isFinite(altitude) || !Number.isFinite(this.indicatedAltitude)) return;
         if (this._altInterceptValues === false) {
+            if (!Number.isFinite(this.verticalSpeed)) return;
             const values = {
                 verticalSpeed: undefined,
                 altitude: altitude
@@ -1254,12 +1256,13 @@ class WT_VerticalAutopilot {
         this._navModeSelector.checkVerticalSpeedActive();
         let now = performance.now();
         let dt = this._lastUpdateTime != undefined ? now - this._lastUpdateTime : 251;
-        this._lastUpdateTime = now;
-        if (dt > 250) {
+        if (dt >= 250) {
+            this._lastUpdateTime = now;
             const deltaAlt = this.indicatedAltitude - altitude;
             let setVerticalSpeed = 0;
-            const max = Math.abs(this._altInterceptValues.verticalSpeed);
-            const correction = Math.min(Math.max((10 * Math.abs(deltaAlt)), 500), max);
+            // Taper at 10 ft/min per foot of error, with one 100 ft/min step available after rounding.
+            const max = Math.max(100, Math.abs(this._altInterceptValues.verticalSpeed));
+            const correction = Math.min(100 * Math.round(Math.abs(deltaAlt) / 10), max);
             if (deltaAlt > 10) {
                 setVerticalSpeed = 0 - correction;
             } else if (deltaAlt < -10) {
@@ -1267,7 +1270,7 @@ class WT_VerticalAutopilot {
             } else {
                 setVerticalSpeed = 0;
             }
-            setVerticalSpeed = 100 * Math.ceil(setVerticalSpeed / 100) * 10;         //setVerticalSpeed = 100 * Math.ceil(setVerticalSpeed / 100);
+            //setVerticalSpeed = 100 * Math.ceil(setVerticalSpeed / 100);
             this.vsSlot2Value = setVerticalSpeed;
             if (Math.abs(deltaAlt) < 20) {
                 this._altInterceptValues = false;
