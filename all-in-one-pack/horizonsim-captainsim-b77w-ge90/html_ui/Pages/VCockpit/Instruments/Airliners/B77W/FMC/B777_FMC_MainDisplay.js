@@ -53,7 +53,6 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         this._lastUpdateAPTime = NaN;
         this.refreshFlightPlanCooldown = 0;
         this.updateAutopilotCooldown = 0;
-        this._hasSwitchedToHoldOnTakeOff = false;
         this._previousApMasterStatus = false;
         this._apMasterStatus = false;
         this._apHasDeactivated = false;
@@ -1178,15 +1177,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     this.landingReverseAvail = true;
                 }
             }
-            if (Simplane.getAutoPilotThrottleArmed() && this._navModeSelector.togaPushedForTO === true) {
-                if (!this._hasSwitchedToHoldOnTakeOff) {
-                    let speed = Simplane.getIndicatedSpeed();
-                    if (speed > 65) {
-                        this._navModeSelector.handleThrottleToHold();
-                        this._hasSwitchedToHoldOnTakeOff = true;
-                    }
-                }
-            }
+            this.updateTakeoffHold();
             if (this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.TO || this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.GA) {
                 this.handleTogaMode();
             }
@@ -1266,6 +1257,22 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         else {
         }
     }
+    updateTakeoffHold() {
+        const selector = this._navModeSelector;
+        if (!selector.togaPushedForTO) return;
+        if (!Simplane.getIsGrounded() || !Simplane.getAutoPilotThrottleArmed() ||
+            selector.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF) {
+            selector.togaPushedForTO = false;
+            return;
+        }
+        const ias = Simplane.getIndicatedSpeed();
+        if (!Number.isFinite(ias) || ias < 80) return;
+
+        // Consume this takeoff request once, even if IAS fluctuates around 80 kt.
+        selector.togaPushedForTO = false;
+        selector.handleThrottleToHold();
+    }
+
     handleTogaMode() {
         let vSpeed = Simplane.getVerticalSpeed();
         if (vSpeed > 900) {

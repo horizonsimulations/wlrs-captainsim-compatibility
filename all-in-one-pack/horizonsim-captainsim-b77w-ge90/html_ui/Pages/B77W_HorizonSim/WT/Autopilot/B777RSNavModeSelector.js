@@ -12,6 +12,7 @@
 
     /** The current flight plan manager. */
     this.flightPlanManager = flightPlanManager;
+    this.togaPushedForTO = false;
 
     /** The current flight plan version. */
     this.currentPlanVersion = 0;
@@ -937,9 +938,7 @@
     this.setAPSpeedHoldMode();
     Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.TOGA);
     this.activateThrustRefMode();
-    if (Simplane.getIsGrounded()) {
-      this.togaPushedForTO = true;
-    }
+    this.togaPushedForTO = !!this._inputDataStates.toga.state && Simplane.getIsGrounded();
 
     if (SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") === 2) {
       this.setProperAltitudeArmedState();
