@@ -108,7 +108,7 @@
       selectedAlt2: new ValueStateTracker(() => SimVar.GetSimVarValue("AUTOPILOT ALTITUDE LOCK VAR:2", "feet"), () => NavModeEvent.SELECTED_ALT2_CHANGED),
       navmode: new ValueStateTracker(() => SimVar.GetSimVarValue("L:WT_CJ4_LNAV_MODE", "number"), () => NavModeEvent.NAV_MODE_CHANGED),
       hdg_lock: new ValueStateTracker(() => SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "Boolean"), () => NavModeEvent.HDG_LOCK_CHANGED),
-      toga: new ValueStateTracker(() => Simplane.getAutoPilotTOGAActive(), () => NavModeEvent.TOGA_CHANGED),
+      toga: new ValueStateTracker(() => Number(!!Simplane.getAutoPilotTOGAActive()), () => NavModeEvent.TOGA_CHANGED),
       grounded: new ValueStateTracker(() => Simplane.getIsGrounded(), () => NavModeEvent.GROUNDED),
       autopilot: new ValueStateTracker(() => Number(!!Simplane.getAutoPilotActive()), () => NavModeEvent.AP_CHANGED),
       directors: new ValueStateTracker(() => Number(this.flightDirectorsActive()), () => NavModeEvent.AP_CHANGED),
@@ -539,7 +539,9 @@
     switch (this.currentVerticalActiveState) {
       case VerticalNavModeState.TO:
       case VerticalNavModeState.GA:
-        SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+        if (Simplane.getAutoPilotTOGAActive()) {
+          SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+        }
       case VerticalNavModeState.PTCH:
       case VerticalNavModeState.FLC:
       case VerticalNavModeState.GS:
@@ -585,7 +587,9 @@
     switch (this.currentVerticalActiveState) {
       case VerticalNavModeState.TO:
       case VerticalNavModeState.GA:
-        SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+        if (Simplane.getAutoPilotTOGAActive()) {
+          SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+        }
       case VerticalNavModeState.PTCH:
       case VerticalNavModeState.FLC:
       case VerticalNavModeState.ALTCAP:
@@ -927,17 +931,28 @@
     // }
   }
 
+  needsTogaUpdate() {
+    if (!!Simplane.getAutoPilotTOGAActive() !== !!this._inputDataStates.toga.state) return true;
+    if (!this.togaPushedForTO) return false;
+    const ias = Simplane.getIndicatedSpeed();
+    return !Simplane.getAutoPilotThrottleArmed() || (Number.isFinite(ias) && ias >= 80);
+  }
+
   /**
    * Handles when the pitch ref changes in the sim.
    */
   handleTogaChanged(atOff = false) {
     const active = !!this._inputDataStates.toga.state || atOff;
-    this.togaPushedForTO = active && Simplane.getIsGrounded();
+    const grounded = Simplane.getIsGrounded();
+    this.togaPushedForTO = false;
     if (active) {
       this._pendingHoldFrom = undefined;
       //SET THROTTLE INTO THR REF
-      if (Simplane.getAutoPilotThrottleArmed()) {
-        this.setAPSpeedHoldMode();
+      const ias = grounded ? Simplane.getIndicatedSpeed() : undefined;
+      // FCOM 4.20.11 limits initial ground A/T activation to below 50 kt.
+      if (Simplane.getAutoPilotThrottleArmed() && (!grounded || (Number.isFinite(ias) && ias < 50))) {
+        this.togaPushedForTO = grounded;
+        if (!grounded) this.setAPSpeedHoldMode();
         this.activateThrustRefMode(true);
       }
     }
@@ -951,7 +966,7 @@
       if (!flightDirector) {
         SimVar.SetSimVarValue("K:TOGGLE_FLIGHT_DIRECTOR", "number", 1);
       }
-      if (Simplane.getIsGrounded()) { //PLANE IS ON THE GROUND?
+      if (grounded) { //PLANE IS ON THE GROUND?
         this.currentVerticalActiveState = VerticalNavModeState.TO;
 
         //SET LATERAL
@@ -1336,7 +1351,8 @@
 
     if (this.isAltitudeLocked) {
 
-      if (this.currentVerticalActiveState === VerticalNavModeState.TO || this.currentVerticalActiveState === VerticalNavModeState.GA) {
+      if (!Simplane.getIsGrounded() && this._inputDataStates.toga.state &&
+          (this.currentVerticalActiveState === VerticalNavModeState.TO || this.currentVerticalActiveState === VerticalNavModeState.GA)) {
         SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
       }
       if (this.currentLateralActiveState === LateralNavModeState.TO || this.currentLateralActiveState === LateralNavModeState.GA) {
@@ -1370,7 +1386,9 @@
       switch (this.currentVerticalActiveState) {
         case VerticalNavModeState.TO:
         case VerticalNavModeState.GA:
-          SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 1);
+          if (!Simplane.getIsGrounded() && !this._inputDataStates.toga.state) {
+            SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 1);
+          }
           break;
         case VerticalNavModeState.PTCH:
           this.engagePitch();

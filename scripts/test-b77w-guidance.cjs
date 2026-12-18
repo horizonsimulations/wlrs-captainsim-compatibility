@@ -49,7 +49,7 @@ function setup() {
         _lastUpdateAPTime: 0, updateAutopilotCooldown: -1, _apCooldown: 500,
         currentFlightPhase: 2, v2Speed: 150, getThrustTakeOffLimit: () => 97, getThrustClimbLimit: () => 91
     });
-    const selector = display._navModeSelector = new Selector({}, display);
+    const selector = display._navModeSelector = new Selector({ getActiveWaypoint: () => null }, display);
     const tick = ms => { sim.now += ms; display.updateAutopilot(); };
     const hits = key => writes.filter(entry => entry[0] === key).length;
     return { sim, vars, writes, display, selector, tick, hits };
@@ -116,3 +116,75 @@ console.log('PASS ground inhibition, VNAV arming, WT recovery, airborne FD-only 
     assert.equal(vars['L:AP_FLCH_ACTIVE'], 0);
 }
 console.log('PASS native ground FLC, hardware events, 400 ft VNAV and touchdown');
+
+const managed = 'GENERAL_ENG_THROTTLE_MANAGED_MODE_SET';
+for (const hardware of [false, true]) {
+    const { sim, vars, display, hits, tick, writes } = setup();
+    tick(1);
+    if (!hardware) {
+        display.onEvent('THROTTLE_TO_GA');
+        tick(16); // Asobo may deliver the H-event before the native state changes.
+        assert.equal(hits(managed), 0);
+    }
+    sim.toga = true;
+    tick(16);
+    assert.equal(hits(managed), 1, 'TO/GA on first instrument update with feedback');
+    assert.equal(vars['K:AP_N1_REF_SET'], 97);
+    assert.equal(sim.fma.autoThrottle, 'THRREF');
+    assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
+    assert.equal(hits(flc), 0);
+    if (!hardware) display.onEvent('THROTTLE_TO_GA');
+    tick(16);
+    tick(501);
+    assert.equal(hits(managed), 1);
+    sim.ias = 79.9;
+    tick(16);
+    assert.equal(hits(managed), 1);
+    sim.ias = 80;
+    tick(16);
+    assert.equal(hits(managed), 2);
+    assert.equal(writes.findLast(entry => entry[0] === managed)[1], context.ThrottleMode.HOLD);
+    sim.toga = false;
+    tick(16);
+    tick(501);
+    assert.equal(hits(managed), 2);
+}
+for (const state of [{ armed: false }, { ias: 50 }, { ias: NaN }]) {
+    const { sim, hits, tick } = setup();
+    tick(1);
+    Object.assign(sim, state, { toga: true });
+    tick(16);
+    tick(501);
+    assert.equal(hits(managed), 0);
+}
+console.log('PASS cockpit and hardware TO/GA, delayed feedback, 50 kt inhibit, 80 kt HOLD, disarm and release');
+
+{
+    const { sim, vars, hits, tick } = setup();
+    vars['AUTOPILOT ALTITUDE LOCK'] = true;
+    vars['L:WT_CJ4_ALT_HOLD'] = 1;
+    tick(1);
+    assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
+    sim.toga = true;
+    tick(16);
+    assert.equal(hits(managed), 1);
+    sim.armed = false;
+    tick(16);
+    sim.ias = 81;
+    sim.armed = true;
+    tick(501);
+    assert.equal(hits(managed), 1, 'disarm must cancel pending HOLD');
+}
+{
+    const { sim, vars, hits, tick } = setup();
+    tick(1);
+    sim.ground = false;
+    sim.ias = 155;
+    sim.agl = 550;
+    sim.toga = true;
+    vars['L:AIRLINER_FLIGHT_PHASE'] = 6;
+    tick(16);
+    assert.equal(sim.fma.verticalMode, 'GA');
+    assert.equal(hits(managed), 1, 'go-around thrust above 50 kt');
+}
+console.log('PASS ground altitude lock, disarm during takeoff and airborne go-around');

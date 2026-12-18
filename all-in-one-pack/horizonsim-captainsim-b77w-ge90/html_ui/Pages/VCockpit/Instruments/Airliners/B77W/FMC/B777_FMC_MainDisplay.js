@@ -1089,6 +1089,12 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             SimVar.SetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number", 0);
             this.updateAutopilotCooldown = -1;
         }
+        // The cockpit and hardware both change native TO/GA. React to that edge
+        // without sending another toggle or increasing the steady guidance update rate.
+        if (this.updateAutopilotCooldown >= 0 && this._navModeSelector &&
+            this._navModeSelector.needsTogaUpdate()) {
+            this.updateAutopilotCooldown = -1;
+        }
         if (this.updateAutopilotCooldown < 0) {
             let currentApMasterStatus = SimVar.GetSimVarValue("AUTOPILOT MASTER", "boolean");
             if (currentApMasterStatus != this._apMasterStatus) {
