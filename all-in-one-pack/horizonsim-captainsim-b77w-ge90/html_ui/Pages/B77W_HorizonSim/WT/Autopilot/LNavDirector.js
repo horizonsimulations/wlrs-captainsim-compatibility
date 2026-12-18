@@ -60,13 +60,14 @@ class LNavDirector {
 		const trueSpeed = Simplane.getTrueSpeed();
 		const magic = 1091;
 		const correction = 0.4;
-		const rateOfTurn = (magic * Math.tan(maxBank)) / trueSpeed;
+		const rateOfTurn = trueSpeed > 0 ? (magic * Math.tan(maxBank)) / trueSpeed : 0;
 
-		return [rateOfTurn];
+		return [Number.isFinite(rateOfTurn) ? rateOfTurn : 0];
 	}
 
 	getfixedMaxBank(maxBank) {
-		const bank = Math.round(maxBank * Avionics.Utils.RAD2DEG);
+		const bank = maxBank * Avionics.Utils.RAD2DEG;
+		if (!Number.isFinite(bank) || bank <= 0 || bank > 30) return this.options.maxBankAngle;
 		switch (bank) {
 			case 30:
 				//return 32;
@@ -83,6 +84,9 @@ class LNavDirector {
 			case 10:
 				//return 11;
 				return 13;
+			default:
+				// Keep the existing anticipation offset for low and interpolated bank limits.
+				return bank + 3;
 		}
 	}
 
@@ -207,9 +211,9 @@ class LNavDirector {
 			const nextStartTrack = nextWaypoint ? activeLatLon.initialBearingTo(nextLatLon) : planeToActiveBearing;
 
 			const anticipationDistance = this.getAnticipationDistance(planeState, Avionics.Utils.diffAngle(planeToActiveBearing, nextStartTrack)) * 0.9;
-			if (!nextWaypoint || !nextWaypoint.isFlyover) {
+			if (nextWaypoint && !nextWaypoint.isFlyover) {
 
-				if (distanceToActive < anticipationDistance && !nextWaypoint.isFlyover) {
+				if (distanceToActive < anticipationDistance) {
 					this.sequenceToNextWaypoint(planeState, activeWaypoint);
 					return;
 				}
@@ -304,12 +308,15 @@ class LNavDirector {
 	 * @param {number} turnAngle The next turn angle, in degrees.
 	 */
 	getAnticipationDistance(planeState, turnAngle) {
+		if (!(this.options.bankRate > 0) || !(planeState.trueAirspeed > 0) || !Number.isFinite(turnAngle) || turnAngle === 0) return 0;
 		const headwind = AutopilotMath.windComponents(planeState.trueHeading, planeState.windDirection, planeState.windSpeed).headwind;
-		const turnRadius = AutopilotMath.turnRadius(planeState.trueAirspeed - headwind, this.options.maxBankAngle);
+		const speed = planeState.trueAirspeed - headwind;
+		if (!Number.isFinite(speed) || speed <= 0 || !Number.isFinite(planeState.bankAngle)) return 0;
+		const turnRadius = AutopilotMath.turnRadius(speed, this.options.maxBankAngle);
 		//const turnRadius = LNavDirector.turnRadiusTest(planeState.trueAirspeed - headwind, this.options.maxBankAngle);
 
 		const bankDiff = (Math.sign(turnAngle) * this.options.maxBankAngle) - planeState.bankAngle;
-		const enterBankDistance = (Math.abs(bankDiff) / this.options.bankRate) * ((planeState.trueAirspeed - headwind) / 3600);
+		const enterBankDistance = (Math.abs(bankDiff) / this.options.bankRate) * (speed / 3600);
 		const turnAnticipationAngle = Math.min(this.options.maxTurnAnticipationAngle, Math.abs(turnAngle)) * Avionics.Utils.DEG2RAD;
 		return Math.min((turnRadius * Math.abs(Math.tan(turnAnticipationAngle / 2))) + enterBankDistance, this.options.maxTurnAnticipationDistance(planeState));
 	}
