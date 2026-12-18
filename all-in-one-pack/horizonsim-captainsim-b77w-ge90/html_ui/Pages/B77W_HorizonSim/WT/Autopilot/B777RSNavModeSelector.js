@@ -94,6 +94,7 @@
      */
     this._eventQueue = [];
     this._guidanceActive = false;
+    this._headingRolloutPending = false;
 
     /** The current states of the input data. */
     this._inputDataStates = {
@@ -239,6 +240,8 @@
       this._handlers[event]();
     }
 
+    this.updateHeadingRollout();
+
     const getLateralAnnunciation = (mode, armed = false) => {
       if (mode === LateralNavModeState.APPR) {
         if (this.approachMode === WT_ApproachType.RNAV && this.lNavModeState === LNavModeState.FMS) {
@@ -333,11 +336,7 @@
       this.currentLateralActiveState = LateralNavModeState.ATT;
       SimVar.SetSimVarValue("K:AP_BANK_HOLD_ON", "number", 1);
     } else {
-      this._headingHoldValue = heading;
-      this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-      Coherent.call("HEADING_BUG_SET", 3, heading);
-      SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-      SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
+      this.startHeadingHold(bank, heading);
     }
     SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", bankHold ? 0 : 1);
     SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", bankHold ? 0 : 1);
@@ -1087,6 +1086,7 @@
    */
   handleHDGPressed() {
     if (!this.canSelectHeading()) return;
+    this.endHeadingRollout();
     this.currentLateralActiveState = LateralNavModeState.HDG;
     this.cancelLnavForHeading();
     SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
@@ -1103,23 +1103,60 @@
     return true;
   }
 
-  selectHeadingSlot(slot) {
+  selectHeadingSlot(slot, force = false) {
     SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", slot);
-    if (!SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "bool")) {
+    if (force || !SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "bool")) {
       SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
     }
   }
 
   handleHDGHOLDPressed() {
+    const bank = SimVar.GetSimVarValue("PLANE BANK DEGREES", "radians") * Avionics.Utils.RAD2DEG;
     const heading = Simplane.getHeadingMagnetic();
-    if (!Number.isFinite(heading) || !this.canSelectHeading()) return;
-    this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
+    if (!Number.isFinite(bank) || !Number.isFinite(heading) || !this.canSelectHeading()) return;
     this.cancelLnavForHeading();
     SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
     SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-    this._headingHoldValue = heading;
-    Coherent.call("HEADING_BUG_SET", 3, heading);
-    this.selectHeadingSlot(3);
+    this.startHeadingHold(bank, heading);
+  }
+
+  startHeadingHold(bank, heading) {
+    this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
+    // Wait for actual rollout before latching slot 3. Keep the MCP selection in slot 1.
+    if (Math.abs(bank) > 0.5 && !Simplane.getIsGrounded()) {
+      if (!this._headingRolloutPending) {
+        this._headingRolloutPending = true;
+        SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
+        SimVar.SetSimVarValue("K:AP_WING_LEVELER_ON", "number", 1);
+      }
+      return;
+    }
+    this.captureHoldHeading(heading);
+  }
+
+  captureHoldHeading(heading) {
+    this.endHeadingRollout();
+    this._headingHoldValue = (heading % 360 + 360) % 360;
+    Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
+    this.selectHeadingSlot(3, true);
+  }
+
+  endHeadingRollout() {
+    if (!this._headingRolloutPending) return;
+    this._headingRolloutPending = false;
+    SimVar.SetSimVarValue("K:AP_WING_LEVELER_OFF", "number", 0);
+  }
+
+  updateHeadingRollout() {
+    if (!this._headingRolloutPending) return;
+    if (this.currentLateralActiveState !== LateralNavModeState.HDGHOLD) {
+      this.endHeadingRollout();
+      return;
+    }
+    const bank = SimVar.GetSimVarValue("PLANE BANK DEGREES", "radians") * Avionics.Utils.RAD2DEG;
+    if (!Number.isFinite(bank) || Math.abs(bank) > 0.5) return;
+    const heading = Simplane.getHeadingMagnetic();
+    if (Number.isFinite(heading)) this.captureHoldHeading(heading);
   }
 
   /**
@@ -1397,7 +1434,7 @@
    * Handles when autopilot heading lock changes.
    */
   handleHeadingLockChanged() {
-    if (this._inputDataStates.hdg_lock.state ||
+    if (this._headingRolloutPending || this._inputDataStates.hdg_lock.state ||
         (!this._inputDataStates.autopilot.state && !this._inputDataStates.directors.state)) return;
     const mode = this.currentLateralActiveState;
     const approach = mode === LateralNavModeState.APPR &&
@@ -1554,6 +1591,7 @@
    }
 
    releaseFlightModes() {
+     this.endHeadingRollout();
      switch (this.currentLateralActiveState) {
        case LateralNavModeState.ATT:
          SimVar.SetSimVarValue("K:AP_BANK_HOLD_OFF", "number", 0);
