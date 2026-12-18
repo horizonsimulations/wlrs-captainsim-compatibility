@@ -180,52 +180,29 @@ class Boeing_FMC extends FMCMainDisplay {
             this.toggleSpeedIntervention();
         }
         else if (_event.indexOf("AP_ALT_INTERVENTION") != -1) {
-            let mcpAlt = Simplane.getAutoPilotDisplayedAltitudeLockValue();
-            if (this.getIsVNAVActive()) {
-                let altitude = Simplane.getAltitude();
-                if (SimVar.GetSimVarValue("L:WT_CJ4_TOD_REMAINING", "number") < 50 && SimVar.GetSimVarValue("L:WT_CJ4_TOD_REMAINING", "number") !== 0) {
-                    this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_DESCENT;
-                    this._navModeSelector.isEarlyDescent = true;
-                }
-                else if (Simplane.getCurrentFlightPhase() === FlightPhase.FLIGHT_PHASE_CLIMB && mcpAlt > this.cruiseFlightLevel * 100) {
-                    this.cruiseFlightLevel = Math.floor(mcpAlt / 100);
-                }
-                else if (Simplane.getCurrentFlightPhase() === FlightPhase.FLIGHT_PHASE_CRUISE) {
-                    if (mcpAlt > this.cruiseFlightLevel * 100) {
-                        this._isStepClimbing = true;
-                    }
-                    this.cruiseFlightLevel = Math.floor(mcpAlt / 100);
-                }
+            const mcpAlt = SimVar.GetSimVarValue("AUTOPILOT ALTITUDE LOCK VAR:3", "feet");
+            const altitude = SimVar.GetSimVarValue("INDICATED ALTITUDE:1", "feet");
+            if (this.getIsVNAVActive() && Number.isFinite(altitude) && Number.isFinite(mcpAlt) && mcpAlt >= 0 && mcpAlt <= 50000) {
+                const phase = Simplane.getCurrentFlightPhase();
+                const cruise = this.cruiseFlightLevel * 100;
+                const climb = phase === FlightPhase.FLIGHT_PHASE_CLIMB;
+                const descent = phase === FlightPhase.FLIGHT_PHASE_DESCENT || phase === FlightPhase.FLIGHT_PHASE_APPROACH;
                 //Delete Constraints when pushed
-                if (this._currentVerticalAutopilot._constraintStatus != ConstraintStatus.PASSED) {
-                    if (SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") <= 3) {
-                        let waypoints = this.flightPlanManager.getWaypoints();
-                        for (let i = 0; i < waypoints.length; i++) {
-                            if (waypoints[i].legAltitude1 <= mcpAlt) {
-                                waypoints[i].legAltitudeDescription = -1;
-                                waypoints[i].speedConstraint = -1;
-                            }
-                        }
-                        this._currentVerticalAutopilot._constraintStatus = ConstraintStatus.PASSED;
-                        this.flightPlanManager._updateFlightPlanVersion();
+                if ((climb && mcpAlt > altitude) || (descent && mcpAlt < altitude)) {
+                    const removed = this.removeNextAltitudeConstraint(altitude, mcpAlt, climb);
+                    if (!removed && climb && mcpAlt > cruise) {
+                        this.cruiseFlightLevel = Math.floor(mcpAlt / 100);
                     }
-                    else if (SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") >= 4){
-                        let arrivalWaypoints = this.flightPlanManager.getArrivalWaypoints();
-                        for (let i = 0; i < arrivalWaypoints.length; i++) {
-                            if (arrivalWaypoints[i].legAltitude1 >= mcpAlt) {
-                                arrivalWaypoints[i].legAltitudeDescription = -1;
-                                arrivalWaypoints[i].speedConstraint = -1;
-                            }
-                        }
-                        let approachWaypoints = this.flightPlanManager.getApproachWaypoints();
-                        for (let i = 0; i < approachWaypoints.length; i++) {
-                            if (approachWaypoints[i].legAltitude1 >= mcpAlt) {
-                                approachWaypoints[i].legAltitudeDescription = -1;
-                                approachWaypoints[i].speedConstraint = -1;
-                            }
-                        }
-                        this._currentVerticalAutopilot._constraintStatus = ConstraintStatus.PASSED;
-                        this.flightPlanManager._updateFlightPlanVersion();
+                }
+                else if (phase === FlightPhase.FLIGHT_PHASE_CRUISE) {
+                    const tod = SimVar.GetSimVarValue("L:WT_CJ4_TOD_REMAINING", "number");
+                    if (tod > 0 && tod <= 50 && mcpAlt < cruise && mcpAlt < altitude) {
+                        this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_DESCENT;
+                        this._navModeSelector.isEarlyDescent = true;
+                    }
+                    else if (mcpAlt !== cruise) {
+                        this._isStepClimbing = mcpAlt > cruise;
+                        this.cruiseFlightLevel = Math.floor(mcpAlt / 100);
                     }
                 }
                 if (mcpAlt !== Math.round(altitude/100) * 100) {
@@ -244,6 +221,38 @@ class Boeing_FMC extends FMCMainDisplay {
                 this._navModeSelector.handleTogaChanged(true);
             }
         }
+    }
+    removeNextAltitudeConstraint(altitude, mcpAlt, climb) {
+        // Match WT_BaseVnav's active plan and the limiting side of an altitude window.
+        const plan = this.flightPlanManager.getFlightPlan(0);
+        if (!plan || !this._vnav || !Number.isInteger(plan.activeWaypointIndex) || plan.activeWaypointIndex < 0) return false;
+        const legs = plan.waypoints;
+        for (let i = plan.activeWaypointIndex; i < legs.length; i++) {
+            const leg = legs[i];
+            if (!leg || leg === plan.originAirfield || leg === plan.destinationAirfield) continue;
+            if (leg.isRunway) {
+                if (climb) continue;
+                break;
+            }
+            const segment = plan.findSegmentByWaypointIndex(i);
+            if (!segment || segment.type === SegmentType.Missed) break;
+            if (climb && (segment.type === SegmentType.Arrival || segment.type === SegmentType.Approach)) break;
+            if (!climb && segment.type === SegmentType.Departure) continue;
+
+            const limits = this._vnav.parseConstraints(leg);
+            if (!limits.hasConstraint || (climb ? leg.legAltitudeDescription === 2 : leg.legAltitudeDescription === 3)) continue;
+            const limit = climb ? limits.upperConstraint : limits.lowerConstraint;
+            if (!Number.isFinite(limit)) continue;
+            if (climb ? (limit < altitude || limit > mcpAlt) : (limit > altitude || limit < mcpAlt)) continue;
+
+            leg.legAltitudeDescription = -1;
+            if (this._currentVerticalAutopilot) {
+                this._currentVerticalAutopilot._constraintStatus = ConstraintStatus.PASSED;
+            }
+            this.flightPlanManager._updateFlightPlanVersion();
+            return true;
+        }
+        return false;
     }
     setThrottleMode(_mode) {
         if (this.getIsSPDActive() && this.aircraftType == Aircraft.AS01B)
