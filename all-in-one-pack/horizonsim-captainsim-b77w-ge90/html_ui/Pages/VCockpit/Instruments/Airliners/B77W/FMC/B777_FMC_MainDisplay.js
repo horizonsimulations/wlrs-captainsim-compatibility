@@ -1097,7 +1097,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
             }
             if (!this._navModeSelector) {
-                this._navModeSelector = new B777RSNavModeSelector(this.flightPlanManager);
+                this._navModeSelector = new B777RSNavModeSelector(this.flightPlanManager, this);
             }
             
             //RUN VNAV ALWAYS
@@ -1280,9 +1280,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 Coherent.call("AP_SPD_VAR_SET", 1, this.v2Speed + 10);
                 this.togaSpeedSet = true;
             }
-            if (!SimVar.GetSimVarValue("AUTOPILOT FLIGHT LEVEL CHANGE", "Boolean")) {
-                SimVar.SetSimVarValue("K:FLIGHT_LEVEL_CHANGE_ON", "Number", 1);
-            }
+            this._navModeSelector.ensureFlightLevelChange();
         }
     }
     updateAltitudeAlerting() {
