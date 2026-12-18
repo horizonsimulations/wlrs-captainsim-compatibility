@@ -157,6 +157,7 @@ class Boeing_FMC extends FMCMainDisplay {
             }
         }
         else if (_event.indexOf("AP_FLCH") != -1) {
+            if (Simplane.getIsGrounded()) return;
             this.cancelPendingVNAV();
             this._navModeSelector.onNavChangedEvent('FLC_PRESSED');
         }

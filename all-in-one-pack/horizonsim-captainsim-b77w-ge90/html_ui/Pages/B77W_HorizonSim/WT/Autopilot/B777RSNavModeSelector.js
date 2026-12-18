@@ -173,6 +173,7 @@
 
     if (SimVar.GetSimVarValue("AUTOPILOT FLIGHT LEVEL CHANGE", "number") == 1) {
       SimVar.SetSimVarValue("K:FLIGHT_LEVEL_CHANGE_OFF", "number", 0);
+      this._groundFlcOffRequested = true;
     }
 
     if (SimVar.GetSimVarValue("AUTOPILOT APPROACH HOLD", "number") == 1 || SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ARM", "number") == 1) {
@@ -215,6 +216,14 @@
         this.queueEvent(NavModeEvent.ALT_CAPTURED);
       }
     }
+
+    // Native FLC can also arrive after initialization from a saved flight or external control.
+    const groundFlc = this._inputDataStates.grounded.state &&
+      SimVar.GetSimVarValue("AUTOPILOT FLIGHT LEVEL CHANGE", "bool");
+    if (groundFlc && !this._groundFlcOffRequested) {
+      SimVar.SetSimVarValue("K:FLIGHT_LEVEL_CHANGE_OFF", "number", 0);
+    }
+    this._groundFlcOffRequested = groundFlc;
 
     const planVersion = SimVar.GetSimVarValue("L:WT.FlightPlan.Version", "number");
     if (planVersion != this.currentPlanVersion) {
@@ -456,6 +465,15 @@
    * Handles when the plane changes from on ground to in air or in air to on ground.
    */
   handleGrounded() {
+    if (this._inputDataStates.grounded.state) {
+      this._pendingHoldFrom = undefined;
+      if (this.currentVerticalActiveState === VerticalNavModeState.FLC) {
+        this.currentVerticalActiveState = this._guidanceActive ? VerticalNavModeState.TO : VerticalNavModeState.NONE;
+        this.vnavOff();
+      }
+      SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
+      SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 0);
+    }
     // if (this._inputDataStates.grounded.state) {
     //   switch (this.currentLateralActiveState) {
     //     case LateralNavModeState.NAV:
@@ -597,6 +615,7 @@
  * Handles when the FLC button is pressed.
  */
   handleFLCPressed() {
+    if (Simplane.getIsGrounded()) return;
     const mode = this.currentVerticalActiveState;
     if (mode === VerticalNavModeState.GS || mode === VerticalNavModeState.GP || mode === VerticalNavModeState.NONE) return;
     //SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
@@ -611,7 +630,6 @@
     SimVar.SetSimVarValue("K:SPEED_SLOT_INDEX_SET", "number", 1);
     SimVar.SetSimVarValue(target.mach ? "K:AP_MANAGED_SPEED_IN_MACH_ON" : "K:AP_MANAGED_SPEED_IN_MACH_OFF", "number", 1);
     SimVar.SetSimVarValue("L:XMLVAR_AirSpeedIsInMach", "bool", target.mach ? 1 : 0);
-    this.currentVerticalActiveState = VerticalNavModeState.FLC;
     this.engageFlightLevelChange();
     this.setProperAltitudeArmedState();
   }
@@ -658,7 +676,6 @@
        case VerticalNavModeState.ALT:
        case VerticalNavModeState.PATH:
         if (this.isVNAVOn) {
-          this.currentVerticalActiveState = VerticalNavModeState.FLC;
           this.engageFlightLevelChange();
          }
         break;
@@ -769,9 +786,11 @@
   }
 
   ensureFlightLevelChange() {
+    if (Simplane.getIsGrounded()) return false;
     if (!SimVar.GetSimVarValue("AUTOPILOT FLIGHT LEVEL CHANGE", "Boolean")) {
       SimVar.SetSimVarValue("K:FLIGHT_LEVEL_CHANGE_ON", "Number", 1);
     }
+    return true;
   }
 
   /**
@@ -779,8 +798,10 @@
    * @param {number} speed is the speed to set FLC with.
    */
   engageFlightLevelChange(speed = undefined) {
+    // WT recovery and managed climbs must pass the same inhibit before publishing FLCH.
+    if (!this.ensureFlightLevelChange()) return;
+    this.currentVerticalActiveState = VerticalNavModeState.FLC;
     this.checkCorrectAltSlot();
-    this.ensureFlightLevelChange();
     SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 1);
     SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 1);
     SimVar.SetSimVarValue("L:WT_CJ4_VS_ON", "number", 0);
@@ -799,16 +820,9 @@
       return;
     }
     if (this.currentVerticalActiveState !== VerticalNavModeState.GP && this.currentVerticalActiveState !== VerticalNavModeState.GS) {
-      if (Simplane.getIsGrounded()) {
-        this.isVNAVOn = !this.isVNAVOn;
-      }
-      else {
-        if (this.isVNAVOn){
-          return;
-        }
-        this.isVNAVOn = true;
-        SimVar.SetSimVarValue("K:SPEED_SLOT_INDEX_SET", "number", 2);
-      }
+      if (Simplane.getIsGrounded() || this.isVNAVOn) return;
+      this.isVNAVOn = true;
+      SimVar.SetSimVarValue("K:SPEED_SLOT_INDEX_SET", "number", 2);
       SimVar.SetSimVarValue("L:AP_SPEED_INTERVENTION_ACTIVE", "number", 0);
       SimVar.SetSimVarValue("L:WT_CJ4_VNAV_ON", "number", this.isVNAVOn ? 1 : 0);
       SimVar.SetSimVarValue("L:AP_VNAV_ACTIVE", "number", this.isVNAVOn ? 1 : 0);
@@ -829,7 +843,6 @@
         || this.currentVerticalActiveState === VerticalNavModeState.ALTVCAP) {
       }
       else {
-        this.currentVerticalActiveState = VerticalNavModeState.FLC;
         this.engageFlightLevelChange();
       }
       this.currentAltitudeTracking = AltitudeState.SELECTED;

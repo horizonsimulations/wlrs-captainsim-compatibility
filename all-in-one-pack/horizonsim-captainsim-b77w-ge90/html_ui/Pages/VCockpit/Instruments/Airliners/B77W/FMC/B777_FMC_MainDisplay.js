@@ -268,7 +268,12 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         super.onInteractionEvent(args);
         const apPrefix = "B777_AP_";
         if (args[0].startsWith(apPrefix)) {
-            this._navModeSelector.onNavChangedEvent(args[0].substring(apPrefix.length));
+            const event = args[0].substring(apPrefix.length);
+            if (event === "VNAV_PRESSED" || event === "FLC_PRESSED") {
+                this.onEvent(event === "VNAV_PRESSED" ? "AP_VNAV" : "AP_FLCH");
+                return;
+            }
+            this._navModeSelector.onNavChangedEvent(event);
         }
     }
     onPowerOn() {
@@ -1274,6 +1279,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
     }
 
     handleTogaMode() {
+        if (Simplane.getIsGrounded()) return;
         let vSpeed = Simplane.getVerticalSpeed();
         if (vSpeed > 900) {
             if (!this.togaSpeedSet && this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.TO) {

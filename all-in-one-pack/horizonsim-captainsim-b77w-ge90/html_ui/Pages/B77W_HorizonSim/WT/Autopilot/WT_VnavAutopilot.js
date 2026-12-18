@@ -374,7 +374,6 @@ class WT_VerticalAutopilot {
                     if (this.verticalMode !== VerticalNavModeState.FLC) {
                         this._navModeSelector.engageFlightLevelChange();
                     }
-                    this.setVerticalNavModeState(VerticalNavModeState.FLC);
                 }
                 this.checkAndSetTrackedAltitude(this._vnavPathStatus);
                 this.followPath();
@@ -1033,7 +1032,6 @@ class WT_VerticalAutopilot {
     setConstraintAltitude(resumeClimb = false, unrestricted = false) {
         if (resumeClimb && unrestricted) {
 			this.managedAltitude = undefined;
-			this._navModeSelector.currentVerticalActiveState = VerticalNavModeState.FLC;
 			this._navModeSelector.engageFlightLevelChange(WTDataStore.get('CJ4_vnavClimbIas', 240));
 			this.currentAltitudeTracking = AltitudeState.SELECTED;
 			this._navModeSelector.setProperAltitudeArmedState();
@@ -1049,7 +1047,6 @@ class WT_VerticalAutopilot {
 				this.currentAltitudeTracking = AltitudeState.SELECTED;
 			}
 			this._navModeSelector.engageFlightLevelChange(WTDataStore.get('CJ4_vnavClimbIas', 240));
-			this._navModeSelector.currentVerticalActiveState = VerticalNavModeState.FLC;
         } else {
             if (this.constraint.isClimb) {
                 this._constraintStatus = ConstraintStatus.OBSERVING_CLIMB;
@@ -1346,7 +1343,6 @@ class WT_VerticalAutopilot {
 					this._navModeSelector.engageVerticalSpeed(1, this._priorVerticalModeState.value, true);
 					break;
 				case VerticalNavModeState.FLC:
-					this.verticalMode = VerticalNavModeState.FLC;
 					this._navModeSelector.engageFlightLevelChange(this._priorVerticalModeState.value);
 					break;
 				case VerticalNavModeState.PTCH:
