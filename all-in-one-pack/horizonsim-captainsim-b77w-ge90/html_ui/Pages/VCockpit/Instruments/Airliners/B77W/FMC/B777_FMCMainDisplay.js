@@ -2009,9 +2009,9 @@ class FMCMainDisplay extends BaseAirliners {
                 let ils = this.radioNav.getBestILSBeacon();
 
                 //SimVar.SetSimVarValue("L:TEEVEE_AUTOLAND_CAT", "number", -1);
-                if (Simplane.getAutoPilotFlightDirectorActive(1))
+                if (Simplane.getAutoPilotFlightDirectorActive(1) || Simplane.getAutoPilotFlightDirectorActive(2))
                     {
-                        if (SimVar.GetSimVarValue("L:FLARE_STATUS", "Number") == 1)
+                        if (ils && ils.name && SimVar.GetSimVarValue("L:FLARE_STATUS", "Number") == 1)
                             {
                             if (ils.name.includes("III")) {
                             SimVar.SetSimVarValue("L:TEEVEE_AUTOLAND_CAT", "number", 3);

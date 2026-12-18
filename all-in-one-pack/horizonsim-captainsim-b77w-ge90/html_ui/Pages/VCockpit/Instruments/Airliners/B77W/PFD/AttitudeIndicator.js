@@ -929,7 +929,8 @@ var Jet_PFD_FlightDirector;
             this.displayMode.push(new FPV_Boeing(_group));
         }
         refreshActiveModes() {
-            var fdActive = (Simplane.getAutoPilotFlightDirectorActive(1));
+            // Both CS cockpit screens use the same $PFD1 material.
+            const fdActive = Simplane.getAutoPilotFlightDirectorActive(1) || Simplane.getAutoPilotFlightDirectorActive(2);
             var fpvActive = SimVar.GetSimVarValue("L:B777_FPV_ON", "bool");
             this.setModeActive(0, fdActive);
             this.setModeActive(1, fpvActive);

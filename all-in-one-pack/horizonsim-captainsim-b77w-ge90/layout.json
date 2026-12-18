@@ -442,8 +442,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/B777RSNavModeSelector.js",
-      "size": 75715,
-      "date": 134420821183744231
+      "size": 75848,
+      "date": 134420822770865798
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/HoldsDirector.js",
@@ -472,8 +472,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/WT_VnavAutopilot.js",
-      "size": 70863,
-      "date": 134420818667182972
+      "size": 71366,
+      "date": 134420822057336459
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/ALT/B777_ALT.html",
@@ -762,8 +762,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMCMainDisplay.js",
-      "size": 109169,
-      "date": 134420425027011965
+      "size": 109236,
+      "date": 134420822770958224
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_AltnPage.js",
@@ -1557,8 +1557,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/AttitudeIndicator.js",
-      "size": 48399,
-      "date": 133690072513118187
+      "size": 48516,
+      "date": 134420822057336459
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/B777_PFD.css",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/Boeing_FMA.js",
-      "size": 19874,
-      "date": 134420820857652681
+      "size": 19835,
+      "date": 134420822057336459
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/GPWS_Indicator.js",
@@ -1672,8 +1672,8 @@
     },
     {
       "path": "ModelBehaviorDefs/RobSim/B777_Autopilot.xml",
-      "size": 45149,
-      "date": 133670160699540995
+      "size": 45040,
+      "date": 134420822057336459
     },
     {
       "path": "ModelBehaviorDefs/RobSim/B777_EICASButton.xml",
@@ -1803,7 +1803,7 @@
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/model/m773_305_interior.xml",
       "size": 404774,
-      "date": 134420430874463624
+      "date": 134420822057336459
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/panel/Captain_Sim.m773.sys.wasm",

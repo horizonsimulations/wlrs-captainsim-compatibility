@@ -289,6 +289,16 @@ class WT_VerticalAutopilot {
      * Update data if needed.
      */
     update() {
+        if (this.verticalMode === VerticalNavModeState.NONE) {
+            this._glideslopeStatus = GlideslopeStatus.NONE;
+            this._glidepathStatus = GlidepathStatus.NONE;
+            this._vnavPathStatus = VnavPathStatus.NONE;
+            this._pathInterceptStatus = PathInterceptStatus.NONE;
+            this._constraintStatus = ConstraintStatus.NONE;
+            this._altInterceptValues = false;
+            this._priorVerticalModeState = undefined;
+            return;
+        }
         if (this._navModeSelector.altIntervention) {
 			this._navModeSelector.altIntervention = false;
 			this._constraintStatus = ConstraintStatus.OBSERVING_CLIMB;

@@ -2618,7 +2618,7 @@
           <TOGGLEABLE/>
           <NO_INDICATOR>True</NO_INDICATOR>
           <NO_TEXT_EMISSIVE>True</NO_TEXT_EMISSIVE>
-          <ID>1</ID>
+          <ID>2</ID>
         </UseTemplate>
 
         <UseTemplate Name="WT_B777_MCP_Knob_VsFpa">

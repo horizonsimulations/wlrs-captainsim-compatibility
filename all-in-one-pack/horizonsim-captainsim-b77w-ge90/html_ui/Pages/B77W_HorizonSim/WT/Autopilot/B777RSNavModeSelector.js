@@ -93,6 +93,7 @@
      * @type {string[]}
      */
     this._eventQueue = [];
+    this._guidanceActive = false;
 
     /** The current states of the input data. */
     this._inputDataStates = {
@@ -105,7 +106,8 @@
       hdg_lock: new ValueStateTracker(() => SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "Boolean"), () => NavModeEvent.HDG_LOCK_CHANGED),
       toga: new ValueStateTracker(() => Simplane.getAutoPilotTOGAActive(), () => NavModeEvent.TOGA_CHANGED),
       grounded: new ValueStateTracker(() => Simplane.getIsGrounded(), () => NavModeEvent.GROUNDED),
-      autopilot: new ValueStateTracker(() => Simplane.getAutoPilotActive(), () => NavModeEvent.AP_CHANGED),
+      autopilot: new ValueStateTracker(() => Number(!!Simplane.getAutoPilotActive()), () => NavModeEvent.AP_CHANGED),
+      directors: new ValueStateTracker(() => Number(this.flightDirectorsActive()), () => NavModeEvent.AP_CHANGED),
       autothrottle: new ValueStateTracker(() => SimVar.GetSimVarValue("L:XMLVAR_AUTO_THROTTLE_ARM_0_STATE", "bool"), () => NavModeEvent.AT_CHANGED)
     };
 
@@ -152,6 +154,7 @@
    * Initializes the nav mode selector and resets all autopilot modes to default.
    */
   initialize() {
+    if (Simplane.getAutoPilotActive()) return;
     if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 1) {
       SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
     }
@@ -194,7 +197,7 @@
     for (var key in this._inputDataStates) {
       const event = this._inputDataStates[key].updateState();
 
-      if (event !== undefined) {
+      if (event !== undefined && (event !== NavModeEvent.AP_CHANGED || !this._eventQueue.includes(event))) {
         this.queueEvent(event);
       }
     }
@@ -276,16 +279,33 @@
    * Handles when the autopilot turns on or off.
    */
   handleAPChanged() {
-    if (!this._inputDataStates.autopilot.state) return;
+    const apOn = this._inputDataStates.autopilot.state;
+    const fdOn = this._inputDataStates.directors.state;
+    const grounded = this._inputDataStates.grounded.state;
     // External AP commands can bypass the MCP button inhibit.
-    const grounded = Simplane.getIsGrounded();
-    if (SimVar.GetSimVarValue("AUTOPILOT DISENGAGED", "bool") ||
-        (grounded && SimVar.GetSimVarValue("FLAPS HANDLE INDEX", "number") > 0)) {
+    if (apOn && (SimVar.GetSimVarValue("AUTOPILOT DISENGAGED", "bool") ||
+        (grounded && SimVar.GetSimVarValue("FLAPS HANDLE INDEX", "number") > 0))) {
       SimVar.SetSimVarValue("K:AUTOPILOT_OFF", "number", 0);
       return;
     }
     //SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
-    if (!grounded && !this.flightDirectorsActive()) {
+    // Only the first guidance source selects modes. The last one off releases them.
+    if (!apOn && !fdOn) {
+      if (this._guidanceActive) this.releaseFlightModes();
+      this._guidanceActive = false;
+      return;
+    }
+    if (this._guidanceActive) return;
+    this._guidanceActive = true;
+    if (grounded) {
+      const selected = this._inputDataStates.selectedAlt1.state;
+      const indicated = SimVar.GetSimVarValue("INDICATED ALTITUDE:1", "feet");
+      const hold = fdOn && Math.abs(selected - indicated) <= 20;
+      this.currentLateralActiveState = LateralNavModeState.TO;
+      this.currentVerticalActiveState = hold ? VerticalNavModeState.ALT : VerticalNavModeState.TO;
+      this.pressureAltitudeTarget = hold ? indicated : undefined;
+      SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", hold ? 1 : 0);
+    } else if (this.currentVerticalActiveState !== VerticalNavModeState.GA) {
       this.engageBasicFlightModes();
     }
   }
@@ -928,7 +948,7 @@
       return;
     }
     if (this._inputDataStates.toga.state || atOff == true) {
-      const flightDirector = SimVar.GetSimVarValue("AUTOPILOT FLIGHT DIRECTOR ACTIVE", "Boolean") == 1;
+      const flightDirector = this.flightDirectorsActive();
       if (!flightDirector) {
         SimVar.SetSimVarValue("K:TOGGLE_FLIGHT_DIRECTOR", "number", 1);
       }
@@ -1612,63 +1632,41 @@
    * In air, sets HDG HOLD and V/S modes.
    */
    handleFdToggle() {
-     const apOn = SimVar.GetSimVarValue("AUTOPILOT MASTER", "boolean");
-     const fdOn = SimVar.GetSimVarValue("AUTOPILOT FLIGHT DIRECTOR ACTIVE", "Boolean");
-     if (!apOn && fdOn) {
-       switch (this.currentLateralActiveState) {
-         case LateralNavModeState.ATT:
-         case LateralNavModeState.ROLL:
-           break;
-         case LateralNavModeState.HDG:
-           if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 1) {
-             SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
-           }
-           SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 0);
-           SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-           break;
-         case LateralNavModeState.TO:
-         case LateralNavModeState.GA:
-           break;
-         case LateralNavModeState.NAV:
-           SimVar.SetSimVarValue("L:WT_CJ4_NAV_ON", "number", 0);
-           SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-           SimVar.SetSimVarValue("K:AP_NAV1_HOLD", "number", 0);
-           break;
-         case LateralNavModeState.LNAV:
-           SimVar.SetSimVarValue("L:WT_CJ4_NAV_ON", "number", 0);
-           SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-           SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
-           break;
-         case LateralNavModeState.APPR:
-           this.cancelApproachMode(true);
-           SimVar.SetSimVarValue("L:WT_CJ4_NAV_ON", "number", 0);
-           SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-           SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
-           break;
-       }
-       SimVar.SetSimVarValue("L:AP_APP_ARMED", "bool", 0);
-       SimVar.SetSimVarValue("L:AP_LOC_ARMED", "bool", 0);
-       SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "bool", 0);
-       SimVar.SetSimVarValue("L:AP_VNAV_ACTIVE", "bool", 0);
-       SimVar.SetSimVarValue("L:AP_LNAV_ACTIVE", "bool", 0);
-       SimVar.SetSimVarValue("L:AP_LNAV_ARMED", "bool", 0);
-       SimVar.SetSimVarValue("K:TOGGLE_FLIGHT_DIRECTOR", "number", 0);
-     } else {
-       SimVar.SetSimVarValue("K:TOGGLE_FLIGHT_DIRECTOR", "number", 1);
-       if (Simplane.getIsGrounded()) {
-         this.currentVerticalActiveState = VerticalNavModeState.TO;
-         this.currentLateralActiveState = LateralNavModeState.TO;
-         this.currentLateralArmedState = LateralNavModeState.NONE;
-       }
-       else {
-         this.currentVerticalActiveState = VerticalNavModeState.VS;
-         this.engageVerticalSpeed();
-         this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-       }
-       this.currentArmedAltitudeState = VerticalNavModeState.NONE;
-       this.currentArmedVnavState = VerticalNavModeState.NONE;
-       this.currentArmedApproachVerticalState = VerticalNavModeState.NONE;
-       this.isVNAVOn = false;
+     // Legacy FMC H-event for external mappings. Cockpit switches use native indexed events.
+     SimVar.SetSimVarValue("K:TOGGLE_FLIGHT_DIRECTOR", "number", 1);
+   }
+
+   releaseFlightModes() {
+     switch (this.currentLateralActiveState) {
+       case LateralNavModeState.ATT:
+         SimVar.SetSimVarValue("K:AP_BANK_HOLD_OFF", "number", 0);
+         break;
+       case LateralNavModeState.NAV:
+         SimVar.SetSimVarValue("K:AP_NAV1_HOLD_OFF", "number", 0);
+         break;
+       case LateralNavModeState.APPR:
+         SimVar.SetSimVarValue("K:AP_APR_HOLD_OFF", "number", 0);
+         SimVar.SetSimVarValue("K:AP_LOC_HOLD_OFF", "number", 0);
+         break;
+     }
+     SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
+     SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
+     SimVar.SetSimVarValue("K:AP_PANEL_VS_OFF", "number", 0);
+     SimVar.SetSimVarValue("K:FLIGHT_LEVEL_CHANGE_OFF", "number", 0);
+     this.vnavOff();
+     this.cancelLnavForHeading();
+     this.currentLateralActiveState = LateralNavModeState.ROLL;
+     this.currentVerticalActiveState = VerticalNavModeState.NONE;
+     this.currentLateralArmedState = LateralNavModeState.NONE;
+     this.currentArmedAltitudeState = VerticalNavModeState.NONE;
+     this.currentArmedVnavState = VerticalNavModeState.NONE;
+     this.currentArmedApproachVerticalState = VerticalNavModeState.NONE;
+     this.pressureAltitudeTarget = undefined;
+     this.currentAltitudeTracking = AltitudeState.SELECTED;
+     this.altIntervention = false;
+     for (const flag of ["AP_APP_ARMED", "AP_LOC_ARMED", "AP_HEADING_HOLD_ACTIVE", "AP_ALT_HOLD_ACTIVE",
+                         "AP_FLCH_ACTIVE", "AP_VS_ACTIVE", "WT_CJ4_HDG_ON", "WT_CJ4_VS_ON", "WT_CJ4_FLC_ON", "WT_CJ4_ALT_HOLD"]) {
+       SimVar.SetSimVarValue("L:" + flag, "number", 0);
      }
    }
 

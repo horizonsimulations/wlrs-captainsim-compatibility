@@ -35,6 +35,7 @@ var Boeing;
             if (!this.isInitialised) {
                 return;
             }
+            this.fdActive = Simplane.getAutoPilotFlightDirectorActive(1) || Simplane.getAutoPilotFlightDirectorActive(2);
             Boeing_FMA.ApproachStatus.update(_deltaTime);
             if (this.allAnnunciations != null) {
                 for (var i = 0; i < this.allAnnunciations.length; ++i) {
@@ -240,7 +241,7 @@ var Boeing_FMA;
     //Lateral current state (column 2)
     class Column2Top extends Annunciation {
         getActiveMode() {         
-            if(!Simplane.getAutoPilotActive(0) && !Simplane.getAutoPilotFlightDirectorActive(1)){
+            if(!Simplane.getAutoPilotActive(0) && !this.fma.fdActive){
                 return -1;
             }
             else if (this.lateralMode == "TO" || this.lateralMode == "GA" || this.lateralMode == "ROLL") {  //roll here is take off roll
@@ -295,13 +296,13 @@ var Boeing_FMA;
     //Armed Lateral mode (second column)
     class Column2Middle extends Annunciation {
         getActiveMode() {
-            if(!Simplane.getAutoPilotActive(0) && !Simplane.getAutoPilotFlightDirectorActive(1)){
+            if(!Simplane.getAutoPilotActive(0) && !this.fma.fdActive){
                 return -1;
             }
             else if (this.lateralArmed === "FORCE TOGA") {
                 return -1;
             }
-            else if (ApproachStatus.isRolloutArmed && SimVar.GetSimVarValue("L:TEEVEE_AUTOLAND_CAT", "number") !=  1 && Simplane.getAutoPilotFlightDirectorActive(1)) {
+            else if (ApproachStatus.isRolloutArmed && SimVar.GetSimVarValue("L:TEEVEE_AUTOLAND_CAT", "number") !=  1 && this.fma.fdActive) {
                 return 4;
             }
             else if (this.lateralArmed === "APPR LNV1") {
@@ -367,7 +368,7 @@ var Boeing_FMA;
             else if (Simplane.getAutoPilotActive()) {
                 return 0;
             }
-            else if (Simplane.getAutoPilotFlightDirectorActive(1)) {
+            else if (this.fma.fdActive) {
                 return 1;
             }
             return -1;
@@ -390,7 +391,7 @@ var Boeing_FMA;
             let roundedAlt = Math.round(Simplane.getAltitude() / 100) * 100;
             let targetAlt = SimVar.GetSimVarValue("AUTOPILOT ALTITUDE LOCK VAR:3", "feet");
             let crzAlt = SimVar.GetSimVarValue("L:AIRLINER_CRUISE_ALTITUDE", "number");
-            if(!Simplane.getAutoPilotActive(0) && !Simplane.getAutoPilotFlightDirectorActive(1)){
+            if(!Simplane.getAutoPilotActive(0) && !this.fma.fdActive){
                 return -1;
             }
             if (this.verticalMode === "ALTS CAP"|| this.verticalMode === "ALTS"|| this.verticalMode === "ALT") { // (this.verticalMode === "ALTS CAP" && (targetAlt === crzAlt)|| this.verticalMode === "ALTS" && (targetAlt === crzAlt)|| this.verticalMode === "ALT" && (roundedAlt === crzAlt))
@@ -452,7 +453,7 @@ var Boeing_FMA;
     //Armed third column (veritcal state)
     class Column3Middle extends Annunciation {
         getActiveMode() {
-            if(!Simplane.getAutoPilotActive(0) && !Simplane.getAutoPilotFlightDirectorActive(1)){
+            if(!Simplane.getAutoPilotActive(0) && !this.fma.fdActive){
                 return -1;
             }
             else if (SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1) {
