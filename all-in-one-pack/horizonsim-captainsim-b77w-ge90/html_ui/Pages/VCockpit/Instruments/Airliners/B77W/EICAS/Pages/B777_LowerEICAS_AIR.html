@@ -2,29 +2,81 @@
 
 <script type="text/html" id="B777LowerEICASAirTemplate">
     <svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" style="background:black;">
-        <g id="Frame">
-            <g id="Box">
-                <rect x="27" y="39" rx="5" ry="5" width="76" height="22.5"/>  <!--L REV-->
-                <rect x="27" y="70.5" rx="5" ry="5" width="76" height="22.5"/>  <!--FLT CTRL-->
-            </g>
+        <!-- HS-DISP: 777 AIR synoptic (original drawing based on public descriptions of the page layout) -->
+        <text class="Title" x="300" y="30" text-anchor="middle">AIR</text>
 
-            <g id="Text">
-                <text x="44" y="56.5">L REV</text>
-
-            </g>       
-
+        <!-- Zone temperatures -->
+        <g id="Zones">
+            <rect class="Frame" x="40" y="50" width="520" height="70" rx="4"/>
+            <text class="Label" x="70" y="75" text-anchor="middle">FLT</text>
+            <text class="Label" x="130" y="75" text-anchor="middle">A</text>
+            <text class="Label" x="190" y="75" text-anchor="middle">B</text>
+            <text class="Label" x="250" y="75" text-anchor="middle">C</text>
+            <text class="Label" x="310" y="75" text-anchor="middle">D</text>
+            <text class="Label" x="370" y="75" text-anchor="middle">E</text>
+            <text class="Label" x="430" y="75" text-anchor="middle">F</text>
+            <text class="Label" x="510" y="75" text-anchor="middle">CARGO</text>
+            <text id="ZONE_TEMP_0" class="Value" x="70" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_1" class="Value" x="130" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_2" class="Value" x="190" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_3" class="Value" x="250" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_4" class="Value" x="310" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_5" class="Value" x="370" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_6" class="Value" x="430" y="105" text-anchor="middle">--</text>
+            <text id="ZONE_TEMP_7" class="Value" x="510" y="105" text-anchor="middle">--</text>
         </g>
 
-        <!--active elements-->
-        <g id="Active">
-            <g id="activeLine">
-                <!--L_ENG LINES-->
-                <line id="L_ENG_ACTIVE1" x1="33" x2="33" y1="450" y2="170"></line>                
-            </g>
+        <!-- Packs -->
+        <g id="Packs">
+            <rect id="PACK_L_BOX" class="Frame" x="110" y="185" width="90" height="40" rx="4"/>
+            <text id="PACK_L_TXT" class="Label" x="155" y="211" text-anchor="middle">PACK L</text>
+            <rect id="PACK_R_BOX" class="Frame" x="400" y="185" width="90" height="40" rx="4"/>
+            <text id="PACK_R_TXT" class="Label" x="445" y="211" text-anchor="middle">PACK R</text>
+            <line id="PACK_L_OUT" class="Duct" x1="155" y1="185" x2="155" y2="120"/>
+            <line id="PACK_R_OUT" class="Duct" x1="445" y1="185" x2="445" y2="120"/>
+            <line id="PACK_L_IN" class="Duct" x1="155" y1="225" x2="155" y2="300"/>
+            <line id="PACK_R_IN" class="Duct" x1="445" y1="225" x2="445" y2="300"/>
         </g>
 
-        <g id="labels-info">
-            <text x="300" y="300">hmmmm</text>            
+        <!-- Bleed manifold: L ISLN - C ISLN - R ISLN -->
+        <g id="Manifold">
+            <line id="DUCT_L" class="Duct" x1="80" y1="300" x2="225" y2="300"/>
+            <line id="DUCT_C" class="Duct" x1="255" y1="300" x2="345" y2="300"/>
+            <line id="DUCT_R" class="Duct" x1="375" y1="300" x2="520" y2="300"/>
+            <g id="VLV_ISLN_L" transform="translate(240 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
+            <g id="VLV_ISLN_R" transform="translate(360 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
+            <text class="Small" x="240" y="335" text-anchor="middle">ISLN</text>
+            <text class="Small" x="360" y="335" text-anchor="middle">ISLN</text>
+            <text class="Label" x="80" y="285" text-anchor="middle">DUCT</text>
+            <text id="DUCT_PRESS_L" class="Value" x="80" y="270" text-anchor="middle">0</text>
+            <text class="Label" x="520" y="285" text-anchor="middle">DUCT</text>
+            <text id="DUCT_PRESS_R" class="Value" x="520" y="270" text-anchor="middle">0</text>
+            <!-- APU bleed -->
+            <line id="DUCT_APU" class="Duct" x1="300" y1="300" x2="300" y2="385"/>
+            <g id="VLV_APU" transform="translate(300 400)"><circle r="15" class="Valve"/><line x1="0" y1="-15" x2="0" y2="15" class="ValveBar"/></g>
+            <text class="Label" x="300" y="440" text-anchor="middle">APU</text>
+        </g>
+
+        <!-- Engine bleeds -->
+        <g id="Engines">
+            <line id="DUCT_ENG_L" class="Duct" x1="80" y1="300" x2="80" y2="385"/>
+            <g id="VLV_ENG_L" transform="translate(80 400)"><circle r="15" class="Valve"/><line x1="0" y1="-15" x2="0" y2="15" class="ValveBar"/></g>
+            <text class="Label" x="80" y="440" text-anchor="middle">L ENG</text>
+            <line id="DUCT_ENG_R" class="Duct" x1="520" y1="300" x2="520" y2="385"/>
+            <g id="VLV_ENG_R" transform="translate(520 400)"><circle r="15" class="Valve"/><line x1="0" y1="-15" x2="0" y2="15" class="ValveBar"/></g>
+            <text class="Label" x="520" y="440" text-anchor="middle">R ENG</text>
+        </g>
+
+        <!-- Cabin pressurisation block -->
+        <g id="Cabin">
+            <text class="Label" x="150" y="495" text-anchor="end">CAB ALT</text>
+            <text id="CAB_ALT" class="Value" x="240" y="495" text-anchor="end">0</text>
+            <text class="Label" x="150" y="525" text-anchor="end">RATE</text>
+            <text id="CAB_RATE" class="Value" x="240" y="525" text-anchor="end">0</text>
+            <text class="Label" x="150" y="555" text-anchor="end">&#916;P</text>
+            <text id="CAB_DP" class="Value" x="240" y="555" text-anchor="end">0.0</text>
+            <text class="Label" x="420" y="495" text-anchor="end">LDG ALT</text>
+            <text id="LDG_ALT" class="Value" x="520" y="495" text-anchor="end">AUTO</text>
         </g>
     </svg>
 </script>

@@ -1,14 +1,8 @@
 :root {
   --eicasWhite: white;
-  --eicasBlack: black;
-  --eicasGrei: #646464;
   --eicasBlu: #00b7ff;
-  --eicasFrameBlue: #00c3ff;
-  --eicasFrameBorderDarkBlue: #003444;
   --eicasGreen: lime;
-  --eicasOrange: #db7200;
-  --eicasRed: red;
-  --eicasMagenta: #D570FF; }
+  --eicasAmber: #FFB000; }
   :root text {
     font-family: "BoeingEFIS"; }
 
@@ -31,23 +25,37 @@ b777-lower-eicas-air svg {
 b777-lower-eicas-air text {
   fill: var(--eicasWhite);
   font-size: 19px; }
-
-b777-lower-eicas-air #Frame #Box rect{
-  stroke: var(--eicasFrameBlue);
-  stroke-width: 2px;
-}
-b777-lower-eicas-air #Frame #Text text{
-  font-size: 17px;
+b777-lower-eicas-air text.Title {
+  font-size: 22px; }
+b777-lower-eicas-air text.Label {
   fill: var(--eicasBlu);
-}
-
-b777-lower-eicas-air #Active #activeLine line{
-  stroke-width: 5px;
-  stroke: limegreen;
-}
-
-b777-lower-eicas-air text.VLabel {
+  font-size: 17px; }
+b777-lower-eicas-air text.Small {
   fill: var(--eicasBlu);
-  font-size: 15px;
-  glyph-orientation-vertical: 0;
-  writing-mode: vertical-lr; }
+  font-size: 14px; }
+b777-lower-eicas-air text.Value {
+  fill: var(--eicasWhite);
+  font-size: 20px; }
+b777-lower-eicas-air text.Value.Amber {
+  fill: var(--eicasAmber); }
+b777-lower-eicas-air .Frame {
+  fill: none;
+  stroke: white;
+  stroke-width: 2px; }
+b777-lower-eicas-air .Frame.Amber {
+  stroke: var(--eicasAmber); }
+b777-lower-eicas-air .Duct {
+  stroke: white;
+  stroke-width: 4px; }
+b777-lower-eicas-air .Duct.Active {
+  stroke: var(--eicasGreen); }
+b777-lower-eicas-air .Valve {
+  fill: black;
+  stroke: white;
+  stroke-width: 2px; }
+b777-lower-eicas-air .ValveBar {
+  stroke: white;
+  stroke-width: 3px; }
+b777-lower-eicas-air .Open .Valve,
+b777-lower-eicas-air .Open .ValveBar {
+  stroke: var(--eicasGreen); }
