@@ -58,3 +58,20 @@ b777-lower-eicas-stat #Frame #Box rect{
 b777-lower-eicas-stat #Frame #TextBox rect{
   fill: var(--eicasBlack);
 }
+
+/* HS-DISP (DISP-01): hydraulic reservoir flags and status messages */
+b777-lower-eicas-stat #hyd-flags text {
+  fill: var(--eicasWhite);
+  font-size: 19px;
+}
+b777-lower-eicas-stat #hyd-flags text.Amber {
+  fill: var(--eicasOrange);
+}
+b777-lower-eicas-stat #status-messages text {
+  fill: var(--eicasWhite);
+  font-size: 22px;
+}
+b777-lower-eicas-stat #status-messages #statusPage {
+  text-anchor: end;
+  font-size: 19px;
+}

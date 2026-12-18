@@ -32,8 +32,10 @@
             <text x="237" y="215">OIL TEMP</text>
             <text x="405" y="215">OIL QTY</text>
             <text x="260" y="270">OXYGEN</text>
-            <text x="70" y="300">CREW PRESS</text>   
-            <text x="365" y="300">PASS PRESS</text>            
+            <!-- HS-DISP: FCOM 1.30.19 shows CREW PRESS only. Passenger oxygen is chemical generators (FCOM 1.40.9). -->
+            <text x="200" y="300">CREW PRESS</text>
+            <!-- <text x="70" y="300">CREW PRESS</text> -->
+            <!-- <text x="365" y="300">PASS PRESS</text> -->
         </g>
 
         <g id="values-info">
@@ -55,8 +57,28 @@
             <text x="485" y="215" class="apu" id="apuOilQty"></text>   <!--oil qty-->
 
             <!--Oxygen-->
-            <text x="178" y="300">1750</text>   <!--crew-->
-            <text x="473" y="300">1440</text>   <!--pass-->
+            <!-- HS-DISP: value set by B777_LowerEICAS_Stat.js (documented static value, no sim source) -->
+            <text x="330" y="300" id="crewOxyPress">1750</text>   <!--crew-->
+            <!-- <text x="178" y="300">1750</text> --> <!--crew, original position-->
+            <!-- <text x="473" y="300">1440</text> --> <!--pass, removed: no passenger oxygen pressure on this airplane-->
+        </g>
+
+        <!-- HS-DISP: hydraulic reservoir flags LO (amber), RF / OF (white), FCOM 13.10.3 -->
+        <g id="hyd-flags">
+            <text x="207" y="65" id="hydFlagL"></text>
+            <text x="347" y="65" id="hydFlagC"></text>
+            <text x="487" y="65" id="hydFlagR"></text>
+        </g>
+
+        <!-- HS-DISP: status messages, most recent first, page number when more than one page (FCOM 15.10.17) -->
+        <g id="status-messages">
+            <text x="70" y="352" id="statusMsg0"></text>
+            <text x="70" y="376" id="statusMsg1"></text>
+            <text x="70" y="400" id="statusMsg2"></text>
+            <text x="70" y="424" id="statusMsg3"></text>
+            <text x="70" y="448" id="statusMsg4"></text>
+            <text x="70" y="472" id="statusMsg5"></text>
+            <text x="530" y="496" id="statusPage"></text>
         </g>
 
         <g id="unit">
