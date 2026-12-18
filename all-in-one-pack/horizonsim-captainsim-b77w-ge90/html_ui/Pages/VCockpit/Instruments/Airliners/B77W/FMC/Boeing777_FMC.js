@@ -128,6 +128,7 @@ class Boeing_FMC extends FMCMainDisplay {
             this._navModeSelector.onNavChangedEvent('LOC_PRESSED');
         }
         else if (_event.indexOf("AP_APP_ARM") != -1) {
+            this.cancelPendingVNAV();
             if (SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 0) {
                 SimVar.SetSimVarValue("L:AP_APP_ARMED", "bool", 1);
             }
@@ -141,24 +142,28 @@ class Boeing_FMC extends FMCMainDisplay {
             }
         }
         else if (_event.indexOf("AP_VNAV") != -1) {
-            let altitude = Simplane.getAltitudeAboveGround();
-            if (altitude < 400) {
-                this._pendingVNAVActivation = true;
-                if (SimVar.GetSimVarValue("L:AP_VNAV_ARMED", "number") === 0) {
-                    SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 1);
+            const altitude = Simplane.getAltitudeAboveGround();
+            if (this._pendingVNAVActivation) {
+                this.cancelPendingVNAV();
+            }
+            else if (Number.isFinite(altitude) && !this._navModeSelector.isVNAVOn) {
+                if (altitude < 400 || Simplane.getIsGrounded()) {
+                    if (!this.pendingVNAVBlocked()) {
+                        this._pendingVNAVActivation = true;
+                        SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 1);
+                    }
                 }
                 else {
-                    SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
+                    this._navModeSelector.onNavChangedEvent('VNAV_PRESSED');
                 }
-            }
-            else {
-                this._navModeSelector.onNavChangedEvent('VNAV_PRESSED');
             }
         }
         else if (_event.indexOf("AP_FLCH") != -1) {
+            this.cancelPendingVNAV();
             this._navModeSelector.onNavChangedEvent('FLC_PRESSED');
         }
         else if (_event.indexOf("AP_VSPEED") != -1) {
+            this.cancelPendingVNAV();
             this._navModeSelector.onNavChangedEvent('VS_PRESSED');
             this._navModeSelector.activateSpeedMode();
         }
@@ -211,6 +216,7 @@ class Boeing_FMC extends FMCMainDisplay {
             }      
         }
         else if (_event.indexOf("AP_ALT_HOLD") != -1) {
+            this.cancelPendingVNAV();
             this._navModeSelector.onNavChangedEvent('ALT_HOLD_PRESSED');
         }
         else if (_event.indexOf("EXEC") != -1) {
@@ -259,6 +265,16 @@ class Boeing_FMC extends FMCMainDisplay {
             Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.AUTO);
         else
             Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", _mode);
+    }
+    cancelPendingVNAV() {
+        if (!this._pendingVNAVActivation) return;
+        this._pendingVNAVActivation = false;
+        SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
+    }
+    pendingVNAVBlocked() {
+        const mode = this._navModeSelector.currentVerticalActiveState;
+        return SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") ||
+            mode === VerticalNavModeState.GS || mode === VerticalNavModeState.GP || mode === VerticalNavModeState.GA;
     }
     getIsVNAVArmed() {
         return this._pendingVNAVActivation;

@@ -1150,10 +1150,12 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 }
             }*/
             if (this._pendingVNAVActivation) {
-                let altitude = Simplane.getAltitudeAboveGround();
-                if (altitude > 400) {
+                const altitude = Simplane.getAltitudeAboveGround();
+                if (this.pendingVNAVBlocked() || !SimVar.GetSimVarValue("L:AP_VNAV_ARMED", "number")) {
+                    this.cancelPendingVNAV();
+                }
+                else if (Number.isFinite(altitude) && altitude >= 400 && !Simplane.getIsGrounded()) {
                     this._pendingVNAVActivation = false;
-                    SimVar.SetSimVarValue("L:WT_CJ4_VNAV_ON", "bool", 1);
                     this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
                     this._navModeSelector.onNavChangedEvent('VNAV_PRESSED');
                 }
