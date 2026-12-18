@@ -3,7 +3,7 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
         super();
         this.attitude_pitch_grads = [];
         this.radioAltitudeColorOk = "white";
-        this.radioAltitudeColorBad = "white";
+        this.radioAltitudeColorBad = "#FFB000"; // HS-DISP: amber below RADIO minimums
         this.radioAltitudeColorLimit = 0;
         this.radioAltitudeRotate = false;
         this.radioAltitudeValue = 0;
@@ -499,6 +499,17 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
             this.slipSkid.setAttribute("transform", "rotate(" + this.bankAngle + ", 0, 0) translate(" + (this.slipSkidValue * 40) + ", 0)");
         if (this.slipSkidTriangle)
             this.slipSkidTriangle.setAttribute("transform", "rotate(" + this.bankAngle + ", 0, 0)");
+        // HS-DISP: bank pointer and slip/skid indicator turn amber at 35 deg bank or more (real 777)
+        if (this.slipSkidTriangle && this.slipSkid) {
+            const bankColor = (Math.abs(this.rawBankAngle || 0) >= 35) ? "#FFB000" : "white";
+            if (bankColor !== this.lastBankColor) {
+                this.lastBankColor = bankColor;
+                this.slipSkidTriangle.setAttribute("stroke", bankColor);
+                this.slipSkid.setAttribute("stroke", bankColor);
+                this.slipSkidTriangle.setAttribute("fill", bankColor === "white" ? "transparent" : bankColor);
+                this.slipSkid.setAttribute("fill", bankColor === "white" ? "transparent" : bankColor);
+            }
+        }
         if (this.radioAltitude && this.radioAltitudeRotate)
             this.radioAltitude.setAttribute("transform", "rotate(" + this.bankAngle + ", 0, 0)");
         if (this.cj4_FlightDirector != null) {
@@ -520,6 +531,7 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
                 break;
             case "bank":
                 this.bankAngle = parseFloat(newValue);
+                this.rawBankAngle = this.bankAngle;
                 const correctionFactor = 0.833;
                 this.bankAngle = this.bankAngle * correctionFactor;
                 break;
@@ -583,6 +595,13 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
     
     updateRadioAltitude(_dt) {
         let val = Math.floor(this.radioAltitudeValue);
+        // HS-DISP: RA digits turn amber below the RADIO minimum (BARO mode keeps white)
+        if (Simplane.getMinimumReferenceMode() === MinimumReferenceMode.RADIO) {
+            this.radioAltitudeColorLimit = Math.max(SimVar.GetSimVarValue("L:B777_MINIMUMS_VALUE", "feet") || 0, 0);
+        } else {
+            this.radioAltitudeColorLimit = 0;
+            this.radioAltitude.setAttribute("fill", this.radioAltitudeColorOk);
+        }
         var xyz = Simplane.getOrientationAxis();
         if ((val <= 2500) && (Math.abs(xyz.bank) < Math.PI * 0.35)) {
             this.radioRefreshTimer -= _dt / 1000;

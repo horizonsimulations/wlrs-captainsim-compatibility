@@ -173,6 +173,7 @@ class Jet_PFD_HSIndicator extends HTMLElement {
     update(dTime) {
         this.updateHeadingInstrument();
         this.updateMinimumText(this.minimumReferenceValue, Simplane.getMinimumReferenceMode());
+        this.updateMinimumAlert(this.minimumReferenceValue, Simplane.getMinimumReferenceMode(), dTime || 0);
     }
     updateHeadingInstrument() {
         if (this.rotatingGroup) {
@@ -211,6 +212,30 @@ class Jet_PFD_HSIndicator extends HTMLElement {
             hdgString = "00" + hdgString;
         }
         return hdgString;
+    }
+    updateMinimumAlert(minimumAltitude, minimumMode, dTime) {
+        // HS-DISP: at minimums the label and value turn amber and flash for 3 s.
+        // Reset on the ground or once the aircraft climbs 75 ft back above minimums (go-around).
+        SimVar.SetSimVarValue("L:B777_MINIMUMS_VALUE", "feet", minimumAltitude);
+        const current = (minimumMode === MinimumReferenceMode.BARO) ? Simplane.getAltitude() : Simplane.getAltitudeAboveGround();
+        if (this.minsAlertTimer === undefined) { this.minsAlertTimer = 0; this.minsAlerted = false; this.minsArmed = false; }
+        if (Simplane.getIsGrounded()) {
+            this.minsAlerted = false; this.minsArmed = false;
+        } else if (current > minimumAltitude + 75) {
+            this.minsAlerted = false; this.minsArmed = true;
+        } else if (this.minsArmed && !this.minsAlerted && current <= minimumAltitude) {
+            this.minsAlerted = true; this.minsAlertTimer = 3000;
+        }
+        let color = this.minsAlerted ? "#FFB000" : "lime";
+        let visible = true;
+        if (this.minsAlertTimer > 0) {
+            this.minsAlertTimer -= dTime;
+            visible = (Math.floor(this.minsAlertTimer / 250) % 2) === 0;
+        }
+        this.minimumReferenceValueText.setAttribute("fill", color);
+        this.minimumReferenceModeText.setAttribute("fill", color);
+        this.minimumReferenceValueText.style.opacity = visible ? "1" : "0";
+        this.minimumReferenceModeText.style.opacity = visible ? "1" : "0";
     }
     updateMinimumText(minimumAltitude, minimumMode) {
         if (minimumAltitude < -100 || Simplane.getAltitudeAboveGround() >= 10000){
