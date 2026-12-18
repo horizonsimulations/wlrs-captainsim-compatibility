@@ -1127,7 +1127,8 @@ class WT_VerticalAutopilot {
     //REACTIVE
     checkPreselector() {
 		const approachingTodDistance = 0.0125 * this.groundSpeed;
-		if (this.distanceToTod < approachingTodDistance && this.distanceToTod > 0 && this.selectedAltitude >= this._vnav.indicatedAltitude - 50) {
+		const distanceToTod = this.distanceToTod;
+		if (distanceToTod < approachingTodDistance && distanceToTod > 0 && this.selectedAltitude >= this._vnav.indicatedAltitude - 50) {
 			MessageService.getInstance().post(FMS_MESSAGE_ID.CHK_ALT_SEL, () => {
 				return (this.selectedAltitude + 100) < this._vnav.indicatedAltitude || !this.isVNAVOn;
 			});
@@ -1218,12 +1219,13 @@ class WT_VerticalAutopilot {
     }
 
     holdAltitude(targetAltitude = this._navModeSelector.pressureAltitudeTarget) {
-        if (!Number.isFinite(targetAltitude) || !Number.isFinite(this.indicatedAltitude)) return;
+        const indicatedAltitude = this.indicatedAltitude;
+        if (!Number.isFinite(targetAltitude) || !Number.isFinite(indicatedAltitude)) return;
         if (this.vsSlot != 2) {
             this.vsSlot = 2;
         }
         this._navModeSelector.checkVerticalSpeedActive();
-        const deltaAlt = this.indicatedAltitude - targetAltitude;
+        const deltaAlt = indicatedAltitude - targetAltitude;
         let setVerticalSpeed = 0;
         const max = 1000;
         const correction = Math.min(100 * Math.round(Math.abs(deltaAlt) / 10), max);
@@ -1238,15 +1240,15 @@ class WT_VerticalAutopilot {
     }
 
     captureAltitude(altitude) {
-        if (!Number.isFinite(altitude) || !Number.isFinite(this.indicatedAltitude)) return;
+        const indicatedAltitude = this.indicatedAltitude;
+        if (!Number.isFinite(altitude) || !Number.isFinite(indicatedAltitude)) return;
         if (this._altInterceptValues === false) {
-            if (!Number.isFinite(this.verticalSpeed)) return;
-            const values = {
-                verticalSpeed: undefined,
+            const verticalSpeed = this.verticalSpeed;
+            if (!Number.isFinite(verticalSpeed)) return;
+            this._altInterceptValues = {
+                verticalSpeed: 100 * Math.trunc(verticalSpeed / 100),
                 altitude: altitude
             };
-            values.verticalSpeed = this.verticalSpeed > 0 ? 100 * Math.floor(this.verticalSpeed / 100) : 100 * Math.ceil(this.verticalSpeed / 100);
-            this._altInterceptValues = values;
             this._lastUpdateTime = undefined;
             this._navModeSelector.engageVerticalSpeed(2, this._altInterceptValues.verticalSpeed, false);
         }
@@ -1258,7 +1260,7 @@ class WT_VerticalAutopilot {
         let dt = this._lastUpdateTime != undefined ? now - this._lastUpdateTime : 251;
         if (dt >= 250) {
             this._lastUpdateTime = now;
-            const deltaAlt = this.indicatedAltitude - altitude;
+            const deltaAlt = indicatedAltitude - altitude;
             let setVerticalSpeed = 0;
             // Taper at 10 ft/min per foot of error, with one 100 ft/min step available after rounding.
             const max = Math.max(100, Math.abs(this._altInterceptValues.verticalSpeed));
@@ -1520,7 +1522,8 @@ class WT_VerticalAutopilot {
         let constraintIndex = undefined;
         let isClimb = false;
         if (vnavstate == VnavState.PATH || vnavstate == VnavState.DIRECT) {
-            if (this._vnav._activeConstraint.index === undefined && this.distanceToTod && this.distanceToTod > 0) {
+            const distanceToTod = this.distanceToTod;
+            if (this._vnav._activeConstraint.index === undefined && distanceToTod > 0) {
                 for (let i = this._vnav._firstPossibleDescentIndex; i < this._vnav.allWaypoints.length; i++) {
                     if (this._vnav._verticalFlightPlan[i].hasConstraint) {
                         constraintIndex = this._vnav._verticalFlightPlan[i].indexInFlightPlan;
@@ -1533,7 +1536,7 @@ class WT_VerticalAutopilot {
             }
 
             vnavWindowData = {
-                toddistance: this.distanceToTod,
+                toddistance: distanceToTod,
                 fpa: this.path.fpa,
                 descentrate: this.donut,
                 constraintreal: constraintIndex ? this._vnav.allWaypoints[constraintIndex].ident : "",
