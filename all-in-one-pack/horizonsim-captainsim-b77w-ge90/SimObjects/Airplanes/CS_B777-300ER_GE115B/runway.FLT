@@ -107,6 +107,7 @@ FoldingWingsState=0, 0
 AuxPowerUnitSwitch=False
 
 [Electrical.0]
+bus.7 = bus.5:0, bus.1:0
 alternator.3=False
 circuit.76 = True,0.5
 circuit.77 = True,0.5

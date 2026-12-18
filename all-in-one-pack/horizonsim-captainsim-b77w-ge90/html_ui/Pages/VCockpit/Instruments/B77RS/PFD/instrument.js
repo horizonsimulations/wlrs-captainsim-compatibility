@@ -563,8 +563,8 @@ var UnitFamily;
  */
 class UnitType {
 }
-class UnitType {
-}
+// class UnitType {
+// }
 UnitType.METER = new SimpleUnit(UnitFamily.Distance, 'meter', 1);
 UnitType.KILOMETER = new SimpleUnit(UnitFamily.Distance, 'kilometer', 1000);
 UnitType.INCH = new SimpleUnit(UnitFamily.Distance, 'inch', 0.0254);
@@ -14983,29 +14983,29 @@ class MapCanvasLayerCanvasInstanceClass {
 /**
  * An implementation of MapCanvasLayerCanvasInstance.
  */
-class MapCanvasLayerCanvasInstanceClass {
+// class MapCanvasLayerCanvasInstanceClass {
     /**
      * Creates a new canvas instance.
      * @param canvas The canvas element.
      * @param context The canvas 2D rendering context.
      * @param isDisplayed Whether the canvas is displayed.
      */
-    constructor(canvas, context, isDisplayed) {
-        this.canvas = canvas;
-        this.context = context;
-        this.isDisplayed = isDisplayed;
-    }
+//     constructor(canvas, context, isDisplayed) {
+//         this.canvas = canvas;
+//         this.context = context;
+//         this.isDisplayed = isDisplayed;
+//     }
     // eslint-disable-next-line jsdoc/require-jsdoc
-    clear() {
-        this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    }
+//     clear() {
+//         this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+//     }
     // eslint-disable-next-line jsdoc/require-jsdoc
-    reset() {
-        const width = this.canvas.width;
-        this.canvas.width = 0;
-        this.canvas.width = width;
-    }
-}
+//     reset() {
+//         const width = this.canvas.width;
+//         this.canvas.width = 0;
+//         this.canvas.width = width;
+//     }
+// }
 /**
  * A layer which uses a canvas to draw graphics.
  */

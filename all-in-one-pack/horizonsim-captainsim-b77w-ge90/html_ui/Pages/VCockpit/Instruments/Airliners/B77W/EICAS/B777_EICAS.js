@@ -218,9 +218,7 @@ class B777_EICAS extends Airliners.BaseEICAS {
     onUpdate(_deltaTime) {
         super.onUpdate(_deltaTime);
         if (SimVar.GetSimVarValue("L:B777_SCREEN_STATE", "Number") == 0) {
-            setTimeout(function() {
-                document.getElementById("BlackBox").style.display = "block";
-            }, 100);
+            document.getElementById("BlackBox").style.display = "block";
             return;
         }
         else {

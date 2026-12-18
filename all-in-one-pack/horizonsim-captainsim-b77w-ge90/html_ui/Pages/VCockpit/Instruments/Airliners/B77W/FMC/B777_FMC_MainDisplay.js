@@ -204,6 +204,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         this.HorizonSimBase = new HorizonSimBase();
         this.saltyModules = new SaltyModules();
         this.HorizonSimBase.init();
+        this.lastTime = SimVar.GetSimVarValue("E:SIMULATION TIME", "seconds");
         this.screenTimeInit = 240; //240s init screen
         this.fmcScreenTimeInit = 60; //60s init screen, 2 stages: black, fade, full
         if (WTDataStore.get("OPTIONS_UNITS", "KG") == "KG") {
@@ -294,61 +295,55 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         this.APStateManager();
         this.flapsSlatsManager();
 
-        if (this.refreshPageCallback && this._lastActiveWP != this.currFlightPlanManager.getActiveWaypointIndex() || this._wasApproachActive != this.currFlightPlanManager.isActiveApproach()) {
+        if (this.currFlightPlanManager && this.refreshPageCallback &&
+            (this._lastActiveWP != this.currFlightPlanManager.getActiveWaypointIndex() ||
+             this._wasApproachActive != this.currFlightPlanManager.isActiveApproach())) {
             this._lastActiveWP = this.currFlightPlanManager.getActiveWaypointIndex();
             this._wasApproachActive = this.currFlightPlanManager.isActiveApproach();
             //this.refreshPageCallback();
         }
 
         //update screen state
-        var timeNow = Date.now();
-        if (this.lastTime == null) this.lastTime = timeNow;
-        var dTime = timeNow - this.lastTime;
-        this.lastTime = timeNow;
-        //anything but battery:)
-        let isExternalPowerAvailable = SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE", "bool");
-        let isExternalPowerOn = SimVar.GetSimVarValue("EXTERNAL POWER ON", "bool");
-        let isEngMasterAlternator1On = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:1", "bool");
-        let isEngMasterAlternator2On = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:2", "bool");
-        let isApuGeneratorSwitchOn = SimVar.GetSimVarValue("APU GENERATOR SWITCH", "bool");
-        let isApuRpmAbove95 = SimVar.GetSimVarValue("APU PCT RPM", "percent") > 90;
-        let powerNotFromBatt = 
-            (isExternalPowerAvailable && isExternalPowerOn) ||
-            isEngMasterAlternator1On || 
-            isEngMasterAlternator2On || 
-            (isApuGeneratorSwitchOn && isApuRpmAbove95);
-
-        if (powerNotFromBatt) {
-            this.updateScreenState(dTime);
-        }
-        else{
-            this.screenTimeInit = 240;
-            this.fmcScreenTimeInit = 60;
-        }
+        const now = SimVar.GetSimVarValue("E:SIMULATION TIME", "seconds");
+        const elapsed = Number.isFinite(now) && Number.isFinite(this.lastTime)
+            ? Math.max(0, now - this.lastTime)
+            : Math.max(0, _deltaTime || 0) / 1000;
+        this.lastTime = now;
+        this.updateScreenState(elapsed);
 
         this.HorizonSimBase.update(_deltaTime);
     }
-    updateScreenState(dTime) {        
-        if (SimVar.GetSimVarValue("L:B777_SCREEN_STATE", "Number") == 0) {
-            this.screenTimeInit -= dTime / 1000;
-            this.fmcScreenTimeInit -= dTime / 1000;
-        }
-        if (this.screenTimeInit <= 0) {
-            SimVar.SetSimVarValue("L:B777_SCREEN_STATE", "Number", 1);
-        }
-        if (this.fmcScreenTimeInit <= 45) {
-            SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", 1);
-        }
-        if (this.fmcScreenTimeInit <= 0) {
-            SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", 2);
-        }
+    updateScreenState(elapsed) {
+        //anything but battery:)
+        // Bus 1 sees both external feeds and generators through the actual ties.
+        // The battery curve tops out at 25.4 V. Circuit 26 requires 26 V.
+        const busVolts = SimVar.GetSimVarValue("ELECTRICAL MAIN BUS VOLTAGE:1", "volts");
+        const screenState = SimVar.GetSimVarValue("L:B777_SCREEN_STATE", "Number");
+        const fmcState = SimVar.GetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number");
+        const cduPowered = SimVar.GetSimVarValue("CIRCUIT ON:27", "Bool");
 
-        if (SimVar.GetSimVarValue("L:B777_Plane_Landed", "Bool") && !SimVar.GetSimVarValue("CIRCUIT GENERAL PANEL ON", "Bool")) {
-            SimVar.SetSimVarValue("L:B777_SCREEN_STATE", "Number", 0); //shutdown
-            SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", 0);
-
+        if (!(busVolts >= 20)) {
+            if (screenState) SimVar.SetSimVarValue("L:B777_SCREEN_STATE", "Number", 0); //shutdown
+            if (fmcState) SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", 0);
             this.screenTimeInit = 240;
             this.fmcScreenTimeInit = 60;
+            return;
+        }
+
+        if (!screenState) {
+            this.screenTimeInit = busVolts >= 26 ? Math.max(0, this.screenTimeInit - elapsed) : 240;
+            if (this.screenTimeInit === 0) SimVar.SetSimVarValue("L:B777_SCREEN_STATE", "Number", 1);
+        }
+
+        if (!cduPowered || (busVolts < 26 && fmcState !== 2)) {
+            this.fmcScreenTimeInit = 60;
+            if (fmcState) SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", 0);
+        } else if (fmcState !== 2 && busVolts >= 26) {
+            // Runway and airborne FLTs start with the displays ready and CDU at stage 1.
+            this.fmcScreenTimeInit = screenState && fmcState === 1 && this.fmcScreenTimeInit === 60
+                ? 0 : Math.max(0, this.fmcScreenTimeInit - elapsed);
+            const nextState = this.fmcScreenTimeInit === 0 ? 2 : this.fmcScreenTimeInit <= 45 ? 1 : 0;
+            if (fmcState !== nextState) SimVar.SetSimVarValue("L:B777_FMC_SCREEN_STATE", "Number", nextState);
         }
     }
     updateUnits() {

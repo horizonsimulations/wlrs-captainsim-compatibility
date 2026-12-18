@@ -1,4 +1,4 @@
-class B777_CLOCK {
+class B777_CLOCK extends BaseInstrument {
     constructor() {
         super();
         this.currentValue = 0;

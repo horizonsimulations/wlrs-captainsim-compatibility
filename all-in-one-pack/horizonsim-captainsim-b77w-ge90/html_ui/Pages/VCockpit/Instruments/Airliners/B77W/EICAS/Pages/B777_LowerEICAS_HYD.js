@@ -17,26 +17,26 @@ var B777_LowerEICAS_HYD;
             TemplateElement.call(this, this.init.bind(this));
         }
         init() {
-            this.pressL = document.querySelector("#pressLvalue");
-            this.pressC = document.querySelector("#pressCvalue");
-            this.pressR = document.querySelector("#pressRvalue");
-            this.qtyL = document.querySelector("#qtyLvalue");
-            this.qtyC = document.querySelector("#qtyCvalue");
-            this.qtyR = document.querySelector("#qtyRvalue");
+            this.pressL = this.querySelector("#pressLvalue");
+            this.pressC = this.querySelector("#pressCvalue");
+            this.pressR = this.querySelector("#pressRvalue");
+            this.qtyL = this.querySelector("#qtyLvalue");
+            this.qtyC = this.querySelector("#qtyCvalue");
+            this.qtyR = this.querySelector("#qtyRvalue");
 
-            this.demandLeft = false;
+            this.refreshElapsed = 0;
 
             //document.querySelector("#L_ELEC_PUMP")
 
             //add elements
-            this.lineL_ENG.push(document.querySelector("#L_ENG_ACTIVE1"));
-            this.lineL_ENG.push(document.querySelector("#L_ENG_ACTIVE2"));
-            this.lineR_ENG.push(document.querySelector("#R_ENG_ACTIVE1"));
-            this.lineR_ENG.push(document.querySelector("#R_ENG_ACTIVE2"));
-            this.lineL_ELEC.push(document.querySelector("#L_ELEC_ACTIVE1"));
-            this.lineL_ELEC.push(document.querySelector("#L_ELEC_ACTIVE2"));
-            this.lineR_ELEC.push(document.querySelector("#R_ELEC_ACTIVE1"));
-            this.lineR_ELEC.push(document.querySelector("#R_ELEC_ACTIVE2"));
+            this.lineL_ENG.push(this.querySelector("#L_ENG_ACTIVE1"));
+            this.lineL_ENG.push(this.querySelector("#L_ENG_ACTIVE2"));
+            this.lineR_ENG.push(this.querySelector("#R_ENG_ACTIVE1"));
+            this.lineR_ENG.push(this.querySelector("#R_ENG_ACTIVE2"));
+            this.lineL_ELEC.push(this.querySelector("#L_ELEC_ACTIVE1"));
+            this.lineL_ELEC.push(this.querySelector("#L_ELEC_ACTIVE2"));
+            this.lineR_ELEC.push(this.querySelector("#R_ELEC_ACTIVE1"));
+            this.lineR_ELEC.push(this.querySelector("#R_ELEC_ACTIVE2"));
             
 
             //initial hide
@@ -52,26 +52,32 @@ var B777_LowerEICAS_HYD;
             for(var i = 0; i < this.lineR_ENG.length; i++) {
                 this.lineR_ELEC[i].setAttribute("visibility", "hidden");
             }
-            document.querySelector("#L_SHARE1").setAttribute("visibility", "hidden");
-            document.querySelector("#L_SHARE2").setAttribute("visibility", "hidden");
-            document.querySelector("#L_ENG_PUMP").setAttribute("visibility", "hidden");
-            document.querySelector("#L_ELEC_PUMP").setAttribute("visibility", "hidden");
-            document.querySelector("#R_SHARE1").setAttribute("visibility", "hidden");
-            document.querySelector("#R_SHARE2").setAttribute("visibility", "hidden");
-            document.querySelector("#R_ENG_PUMP").setAttribute("visibility", "hidden");
-            document.querySelector("#R_ELEC_PUMP").setAttribute("visibility", "hidden");
+            this.querySelector("#L_SHARE1").setAttribute("visibility", "hidden");
+            this.querySelector("#L_SHARE2").setAttribute("visibility", "hidden");
+            this.querySelector("#L_ENG_PUMP").setAttribute("visibility", "hidden");
+            this.querySelector("#L_ELEC_PUMP").setAttribute("visibility", "hidden");
+            this.querySelector("#R_SHARE1").setAttribute("visibility", "hidden");
+            this.querySelector("#R_SHARE2").setAttribute("visibility", "hidden");
+            this.querySelector("#R_ENG_PUMP").setAttribute("visibility", "hidden");
+            this.querySelector("#R_ELEC_PUMP").setAttribute("visibility", "hidden");
 
-            setInterval(this.updateHydraulic.bind(this), 200);
+            this.updateHydraulic();
             this.isInitialised = true;
         }
 
         update(_deltaTime) {
+            if (!this.isInitialised) return;
+            this.refreshElapsed += _deltaTime;
+            if (this.refreshElapsed >= 200) {
+                this.refreshElapsed %= 200;
+                this.updateHydraulic();
+            }
         }
 
         updateHydraulic() {
-            this.pressL.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:1", "psi")).toFixed(0);
-            this.pressC.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:3", "psi")).toFixed(0);
-            this.pressR.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:2", "psi")).toFixed(0);
+            this.pressL.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_L", "psi")).toFixed(0);
+            this.pressC.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_C", "psi")).toFixed(0);
+            this.pressR.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_R", "psi")).toFixed(0);
 
             this.qtyL.textContent = ((SimVar.GetSimVarValue("HYDRAULIC RESERVOIR PERCENT:1", "percent"))/100).toFixed(2);
             this.qtyC.textContent = ((SimVar.GetSimVarValue("HYDRAULIC RESERVOIR PERCENT:3", "percent"))/100).toFixed(2);
@@ -81,118 +87,53 @@ var B777_LowerEICAS_HYD;
             this.updateLogicKnobs();
         }
 
+        drawPump(id, source, lines) {
+            const state = SimVar.GetSimVarValue("L:B777_HYD_" + source, "Number");
+            const flow = state === 1 ? "visible" : "hidden";
+            this.querySelector("#" + id + "_FAULT").setAttribute("visibility", state === 2 ? "visible" : "hidden");
+            if (lines) {
+                this.querySelector("#" + id + "_PUMP").setAttribute("visibility", flow);
+                for (const line of lines) line.setAttribute("visibility", flow);
+            } else {
+                this.querySelector("#" + id + "_FLOW").setAttribute("visibility", flow);
+            }
+        }
+
         updateLogicSwitches() {
             //handles ON position for engine driven pumps (only when engine running)
-            if (SimVar.GetSimVarValue("A:HYDRAULIC SWITCH:1", "bool") && SimVar.GetSimVarValue("A:TURB ENG N1:1", "percent") > 2) {
-                //turn on when circuit on
-                document.querySelector("#L_ENG_PUMP").setAttribute("visibility", "visible");
-                if (SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:1", "psi") > 2200) {
-                    for(var i = 0; i < this.lineL_ENG.length; i++) {
-                        this.lineL_ENG[i].setAttribute("visibility", "visible");   
-                    }
-                }
-            }
-            else{
-                document.querySelector("#L_ENG_PUMP").setAttribute("visibility", "hidden");
-                for(var i = 0; i < this.lineL_ENG.length; i++) {
-                    this.lineL_ENG[i].setAttribute("visibility", "hidden");
-                }
-            }
-
-            if (SimVar.GetSimVarValue("A:HYDRAULIC SWITCH:2", "bool") && SimVar.GetSimVarValue("A:TURB ENG N1:2", "percent") > 2) {
-                //turn on when circuit on
-                document.querySelector("#R_ENG_PUMP").setAttribute("visibility", "visible");
-                if (SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:2", "psi") > 2200) {
-                    for(var i = 0; i < this.lineR_ENG.length; i++) {
-                        this.lineR_ENG[i].setAttribute("visibility", "visible");   
-                    }
-                }
-            }
-            else{
-                document.querySelector("#R_ENG_PUMP").setAttribute("visibility", "hidden");
-                for(var i = 0; i < this.lineR_ENG.length; i++) {
-                    this.lineR_ENG[i].setAttribute("visibility", "hidden");
-                }
-            }
-
-
+            //turn on when circuit on
+            this.drawPump("L_ENG", "PRI_1", this.lineL_ENG);
+            //turn on when circuit on
+            this.drawPump("R_ENG", "PRI_2", this.lineR_ENG);
+            this.drawPump("C1_ELEC", "PRI_3");
+            this.drawPump("C2_ELEC", "PRI_4");
         }
 
         updateLogicKnobs() {
             //handles ON position
-            if (SimVar.GetSimVarValue("L:XMLVAR_HYDRAULICS_DEMAND_LEFT", "Number") == 2) {
-                document.querySelector("#L_ELEC_PUMP").setAttribute("visibility", "visible");
-                //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1); //DO NOT USE, JUST FOR TESTING, LOGIC IN WT TEMPLATE/FMC
-
-                if ((SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:1", "psi") > 2200)) {
-                    for(var i = 0; i < this.lineL_ELEC.length; i++) {
-                        this.demandLeft = true;
-                        this.lineL_ELEC[i].setAttribute("visibility", "visible");
-                    }
-                }
-                else {
-                    //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
-                    for(var i = 0; i < this.lineL_ELEC.length; i++) {
-                        this.demandLeft = true;
-                        this.lineL_ELEC[i].setAttribute("visibility", "hidden");
-                    }
-                }
-            }
-            if (SimVar.GetSimVarValue("L:XMLVAR_HYDRAULICS_DEMAND_RIGHT", "Number") == 2) {
-                document.querySelector("#R_ELEC_PUMP").setAttribute("visibility", "visible");
-                //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 2);  //DON'T USE :)
-                if ((SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:2", "psi") > 2200)) {
-                    for(var i = 0; i < this.lineR_ELEC.length; i++) {
-                        this.demandRight = true;
-                        this.lineR_ELEC[i].setAttribute("visibility", "visible");
-                    }
-                }
-                else {
-                    //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
-                    for(var i = 0; i < this.lineR_ELEC.length; i++) {
-                        this.demandRight = true;
-                        this.lineR_ELEC[i].setAttribute("visibility", "hidden");
-                    }
-                }
-            }
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1); //DO NOT USE, JUST FOR TESTING, LOGIC IN WT TEMPLATE/FMC
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 2);  //DON'T USE :)
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
 
             //handles OFF position
-            if (SimVar.GetSimVarValue("L:XMLVAR_HYDRAULICS_DEMAND_LEFT", "Number") == 0) {
-                document.querySelector("#L_ELEC_PUMP").setAttribute("visibility", "hidden");
-                //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
-                for(var i = 0; i < this.lineL_ELEC.length; i++) {
-                    this.demandLeft = true;
-                    this.lineL_ELEC[i].setAttribute("visibility", "hidden");
-                }
-            }
-            if (SimVar.GetSimVarValue("L:XMLVAR_HYDRAULICS_DEMAND_RIGHT", "Number") == 0) {
-                document.querySelector("#R_ELEC_PUMP").setAttribute("visibility", "hidden");
-                 //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
-                for(var i = 0; i < this.lineR_ELEC.length; i++) {
-                    this.demandRight = true;
-                    this.lineR_ELEC[i].setAttribute("visibility", "hidden");
-                }
-            }
-
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
+            //SimVar.SetSimVarValue("K:HYDRAULIC_SWITCH_TOGGLE", "Number", 1);
+            this.drawPump("L_ELEC", "DEM_1", this.lineL_ELEC);
+            this.drawPump("R_ELEC", "DEM_2", this.lineR_ELEC);
+            this.drawPump("C1_AIR", "DEM_3");
+            this.drawPump("C2_AIR", "DEM_4");
 
             //handle share elements
-            if ((SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:1", "psi") > 2200))
-            {
-                document.querySelector("#L_SHARE1").setAttribute("visibility", "visible");
-                document.querySelector("#L_SHARE2").setAttribute("visibility", "visible");
-            }
-            else {
-                document.querySelector("#L_SHARE1").setAttribute("visibility", "hidden");
-                document.querySelector("#L_SHARE2").setAttribute("visibility", "hidden");
-            }
-            if ((SimVar.GetSimVarValue("A:HYDRAULIC PRESSURE:2", "psi") > 2200))
-            {
-                document.querySelector("#R_SHARE1").setAttribute("visibility", "visible");
-                document.querySelector("#R_SHARE2").setAttribute("visibility", "visible");
-            }
-            else {
-                document.querySelector("#R_SHARE1").setAttribute("visibility", "hidden");
-                document.querySelector("#R_SHARE2").setAttribute("visibility", "hidden");
+            for (const side of ["L", "C", "R"]) {
+                const psi = SimVar.GetSimVarValue("L:B777_HYD_PRESS_" + side, "psi");
+                const flow = psi >= 2600 ? "visible" : "hidden";
+                if (side === "C") {
+                    this.querySelector("#C_SHARE").setAttribute("visibility", flow);
+                } else {
+                    this.querySelector("#" + side + "_SHARE1").setAttribute("visibility", flow);
+                    this.querySelector("#" + side + "_SHARE2").setAttribute("visibility", flow);
+                }
             }
         }
 

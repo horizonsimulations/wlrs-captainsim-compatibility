@@ -99,31 +99,33 @@ class FMC_Payload {
         };
         
         fmc.onRightInput[3] = async () => {
+            if (FMC_Payload.ofpRequestText === "SENDING") return;
             FMC_Payload.ofpRequestText = "SENDING";
-            
-            setTimeout(async () => {
-                if (!fmc.simbrief.cargo || !fmc.simbrief.paxCount) await getSimBriefPlan(fmc);
+            try {
+                await new Promise(resolve => setTimeout(resolve, fmc.getInsertDelay()));
+                const plan = await getSimBriefPlan(fmc);
+                if (!plan) return;
+                if (plan.aircraftBaseType !== "B77W") {
+                    fmc.showErrorMessage("WRONG AIRCRAFT TYPE");
+                    return;
+                }
+                const units = String(plan.units).trim().toUpperCase();
+                const cargo = parseFloat(plan.cargoLoad);
+                const pax = parseFloat(plan.paxCount);
+                if (!["KGS", "KG", "LBS", "LB"].includes(units) || !Number.isFinite(cargo) ||
+                    cargo < 0 || !Number.isInteger(pax) || pax < 0) {
+                    fmc.showErrorMessage("INVALID OFP PAYLOAD");
+                    return;
+                }
 
-                if (fmc.simbrief.cargo || fmc.simbrief.paxCount) {
-                    Coherent.call("PLAY_INSTRUMENT_SOUND", "Chime");        //inop
-
-                    if (fmc.simbrief.aircraftBaseType !== "B77W") {
-                        fmc.showErrorMessage('WRONG AIRCRAFT TYPE');
-                        return;
-                    }
-
-                    HorizonSimBoarding.setTargetCargo(parseInt(fmc.simbrief.cargoLoad)); 
-
-                    if (fmc.simbrief.paxCount > maxPax) {
-                        HorizonSimBoarding.setTargetPax(maxPax);
-                        fmc.showErrorMessage("USE CUSTOM SB AIRFRAME");
-                    } else {
-                        HorizonSimBoarding.setTargetPax(fmc.simbrief.paxCount);
-                    }
-                } else fmc.showErrorMessage("WRONG PILOT ID");
-
+                const cargoKg = units.startsWith("LB") ? cargo * 0.45359237 : cargo;
+                await HorizonSimBoarding.setTargetCargo(Math.round(cargoKg));
+                await HorizonSimBoarding.setTargetPax(Math.min(pax, maxPax));
+                if (pax > maxPax) fmc.showErrorMessage("USE CUSTOM SB AIRFRAME");
+                Coherent.call("PLAY_INSTRUMENT_SOUND", "Chime");        //inop
+            } finally {
                 FMC_Payload.ofpRequestText = "SEND>";
-            }, fmc.getInsertDelay());
+            }
             
         };
         

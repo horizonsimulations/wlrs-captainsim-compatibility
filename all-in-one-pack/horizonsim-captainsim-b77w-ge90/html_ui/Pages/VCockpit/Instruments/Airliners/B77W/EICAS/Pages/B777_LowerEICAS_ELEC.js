@@ -30,42 +30,40 @@ var B777_LowerEICAS_ELEC;
 		}
 
 		updateBattInfo() {
-			const maxMainBattCapacity = 28; //modify with system.cfg
-			const maxAPUBattCapacity = 24; //modify with system.cfg
-			this.querySelector("#mainBattVolts").textContent = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:1", "Volts").toFixed(0);
-			let mainBattAmps = SimVar.GetSimVarValue("ELECTRICAL BATTERY ESTIMATED CAPACITY PCT:1", "Percent over 100")*maxMainBattCapacity;
-			this.querySelector("#mainBattAmps").textContent = Math.abs(mainBattAmps).toFixed(0);
-			let mainBattCharge = (SimVar.GetSimVarValue("ELECTRICAL BATTERY LOAD:1", "Amperes") <= 0) ? "CHG" : "DISCH";
-			this.querySelector("#mainBattCharge").textContent = mainBattCharge;
+			// Capacity in Ah is separate from the current shown on the AMPS line.
+			// const maxMainBattCapacity = 28; //modify with system.cfg
+			// const maxAPUBattCapacity = 24; //modify with system.cfg
+			this.updateBattery("mainBatt", 1);
+			this.updateBattery("apuBatt", 2);
+		}
 
-			this.querySelector("#apuBattVolts").textContent = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:2", "Volts").toFixed(0);
-			let apuBattAmps = SimVar.GetSimVarValue("ELECTRICAL BATTERY ESTIMATED CAPACITY PCT:2", "Percent over 100")*maxAPUBattCapacity;
-			this.querySelector("#apuBattAmps").textContent = Math.abs(apuBattAmps).toFixed(0);
-			let apuBattCharge = (SimVar.GetSimVarValue("ELECTRICAL BATTERY LOAD:2", "Amperes") <= 0) ? "CHG" : "DISCH";
-			this.querySelector("#apuBattCharge").textContent = apuBattCharge;
+		updateBattery(prefix, index) {
+			const volts = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:" + index, "volts");
+			const load = SimVar.GetSimVarValue("ELECTRICAL BATTERY LOAD:" + index, "amperes");
+			const amps = Math.round(Math.abs(load));
+			this.querySelector("#" + prefix + "Volts").textContent = volts.toFixed(0);
+			this.querySelector("#" + prefix + "Amps").textContent = amps.toString();
+			this.querySelector("#" + prefix + "Charge").textContent = amps === 0 ? "" : load < 0 ? "CHG" : "DISCH";
 		}
 
 		updateGen() {
-			if (SimVar.GetSimVarValue("APU PCT RPM", "Percent") > 90) {
-				this.querySelector("#apuGen").style.stroke = "lime";
-			}
-			else {
-				this.querySelector("#apuGen").style.stroke = "white";
-			}
+			const apuOnline = SimVar.GetSimVarValue("APU GENERATOR SWITCH:1", "Bool") &&
+				SimVar.GetSimVarValue("APU GENERATOR ACTIVE:1", "Bool") &&
+				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:3", "volts") >= 26;
+			this.querySelector("#apuGen").style.stroke = apuOnline ? "lime" : "white";
+			this.updateMainBus("left", 1, 4);
+			this.updateMainBus("right", 2, 5);
+		}
 
-			if (SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:1", "Bool")) {
-				this.querySelector("#leftGen").style.stroke = "lime";
-			}
-			else {
-				this.querySelector("#leftGen").style.stroke = "white";
-			}
-
-			if (SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:2", "Bool")) {
-				this.querySelector("#rightGen").style.stroke = "lime";
-			}
-			else {
-				this.querySelector("#rightGen").style.stroke = "white";
-			}
+		updateMainBus(side, index, bus) {
+			const online = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:" + index, "Bool") &&
+				SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:" + index, "Bool") &&
+				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:" + index, "volts") >= 26;
+			const powered = SimVar.GetSimVarValue("ELECTRICAL MAIN BUS VOLTAGE:" + bus, "volts") >= 26;
+			const line = side === "left" ? "#leftGenToLeftMain" : "#rightGenToRightMain";
+			this.querySelector("#" + side + "Gen").style.stroke = online ? "lime" : "white";
+			this.querySelector("#" + side + "Main").style.stroke = powered ? "lime" : "white";
+			this.querySelector(line).style.stroke = online && powered ? "lime" : "white";
 		}
 
 		updateDrive() {

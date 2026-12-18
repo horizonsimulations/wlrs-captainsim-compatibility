@@ -55,7 +55,7 @@ b777-lower-eicas-hyd #Frame #textBox rect{
 b777-lower-eicas-hyd #value text{
   font-size: 19px;
   fill: var(--eicasWhite);
-  text-anchor: "end";
+  text-anchor: start;
 }
 
 b777-lower-eicas-hyd #Frame #pumps rect{
@@ -88,12 +88,12 @@ b777-lower-eicas-hyd #Active #activeHydLine line{
   stroke: limegreen;
 }
 
-b777-lower-eicas-hyd #Active #pumps rect{
+b777-lower-eicas-hyd #Active #activePumps rect{
   fill: none;
   stroke-width: 5px;
   stroke: limegreen;
 }
-b777-lower-eicas-hyd #Active #triangleDirections polygon{
+b777-lower-eicas-hyd #Active #activeDirections polygon{
   fill: limegreen;
 }
 
@@ -102,3 +102,10 @@ b777-lower-eicas-hyd text.VLabel {
   font-size: 15px;
   glyph-orientation-vertical: 0;
   writing-mode: vertical-lr; }
+b777-lower-eicas-hyd #labels-info text {
+  fill: var(--eicasBlu);
+  font-size: 15px;
+}
+b777-lower-eicas-hyd #Frame #Text text.compact {
+  font-size: 14px;
+}

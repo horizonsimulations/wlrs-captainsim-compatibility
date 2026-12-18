@@ -3,21 +3,21 @@
 	<Instrument>
 		<Name>B777_PFD</Name>
 		<Electric>
-			<Simvar name="CIRCUIT ON:26" unit="Boolean"/>	<!--21-->
+			<Simvar name="CIRCUIT ON:21" unit="Boolean"/>	<!--21-->
 		</Electric>
 	</Instrument>
 
 	<Instrument>
 		<Name>B777_MFD</Name>
 		<Electric>
-			<Simvar name="CIRCUIT ON:26" unit="Boolean"/>	<!--23-->
+			<Simvar name="CIRCUIT ON:23" unit="Boolean"/>	<!--23-->
 		</Electric>
 	</Instrument>
 	
 	<Instrument>
 		<Name>B777_EICAS_1</Name>
 		<Electric>
-			<Simvar name="CIRCUIT ON:26" unit="Boolean"/>	<!--25-->
+			<Simvar name="CIRCUIT ON:25" unit="Boolean"/>	<!--25-->
 		</Electric>
 	</Instrument>
 	
@@ -31,7 +31,7 @@
 	<Instrument>
 		<Name>B777_FMC</Name>
 		<Electric>
-			<Simvar name="CIRCUIT ON:26" unit="Boolean"/>	<!--27-->
+			<Simvar name="CIRCUIT ON:27" unit="Boolean"/>	<!--27-->
 		</Electric>
 		<AlwaysUpdate>True</AlwaysUpdate>
 	</Instrument>
@@ -887,19 +887,19 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS L</Text>
+		  <Text>HYD PRESS SYS L</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</Lower>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 			</And>
@@ -908,19 +908,19 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS C</Text>
+		  <Text>HYD PRESS SYS C</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</Lower>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 			</And>
@@ -929,40 +929,19 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS R</Text>
+		  <Text>HYD PRESS SYS R</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</Lower>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
-					<Constant>2600</Constant>
-				</GreaterEqual>
-			</And>
-		  </Condition>
-		</Annunciation>
-
-		<Annunciation>
-		  <Type>Caution</Type>
-		  <Text>HYD PRESS L+C</Text>
-		  <Condition>
-			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
-					<Constant>2600</Constant>
-				</LowerEqual>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
-					<Constant>2600</Constant>
-				</LowerEqual>
-				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 			</And>
@@ -971,19 +950,19 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS L+R</Text>
+		  <Text>HYD PRESS SYS L+C</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+				</Lower>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</Lower>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 			</And>
@@ -992,19 +971,19 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS C+R</Text>
+		  <Text>HYD PRESS SYS L+R</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
+				</Lower>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</Lower>
 				<GreaterEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
 				</GreaterEqual>
 			</And>
@@ -1013,21 +992,42 @@
 
 		<Annunciation>
 		  <Type>Caution</Type>
-		  <Text>HYD PRESS L+C+R</Text>
+		  <Text>HYD PRESS SYS R+C</Text>
 		  <Condition>
 			<And>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:2" unit="psi"/>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:1" unit="psi"/>
+				</Lower>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
-				<LowerEqual>
-					<Simvar name="HYDRAULIC PRESSURE:3" unit="psi"/>
+				</Lower>
+				<GreaterEqual>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
 					<Constant>2600</Constant>
-				</LowerEqual>
+				</GreaterEqual>
+			</And>
+		  </Condition>
+		</Annunciation>
+
+		<Annunciation>
+		  <Type>Caution</Type>
+		  <Text>HYD PRESS SYS L+C+R</Text>
+		  <Condition>
+			<And>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_R" unit="psi"/>
+					<Constant>2600</Constant>
+				</Lower>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_L" unit="psi"/>
+					<Constant>2600</Constant>
+				</Lower>
+				<Lower>
+					<Simvar name="L:B777_HYD_PRESS_C" unit="psi"/>
+					<Constant>2600</Constant>
+				</Lower>
 			</And>
 		  </Condition>
 		</Annunciation>
@@ -1312,7 +1312,7 @@
 
 				<GreaterEqual>
 			  		<Simvar name="APU PCT RPM" unit="percent"/>
-			  		<Constant>100</Constant>
+				<Constant>95</Constant>
 				</GreaterEqual>
 				
 			</And>

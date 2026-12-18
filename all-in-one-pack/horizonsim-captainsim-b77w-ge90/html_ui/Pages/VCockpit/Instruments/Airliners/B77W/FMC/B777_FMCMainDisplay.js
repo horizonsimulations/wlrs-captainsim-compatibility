@@ -2419,10 +2419,7 @@ class FMCMainDisplay extends BaseAirliners {
             document.getElementById("BlackBox").style.display = "none";
         }
         else {
-            setTimeout(function() {
-                document.getElementById("BlackBox").style.display = "none";
-
-            }, 120);
+            document.getElementById("BlackBox").style.display = "none";
         }
         super.onUpdate(_deltaTime);
         if (this._debug++ > 180) {

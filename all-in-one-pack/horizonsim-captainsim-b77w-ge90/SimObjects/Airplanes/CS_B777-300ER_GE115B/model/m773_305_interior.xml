@@ -1357,7 +1357,7 @@
           <UseTemplate Name="WT_B777_Hydraulics_Switch_Template">  <!--right switch-->
             <NODE_ID>push_ovhd_hyd_pump_switch_02</NODE_ID>
             <ANIM_NAME>ovhd_push_hyd_pump_switch_02</ANIM_NAME>
-            <TT_DESCRIPTION_INDEX>3</TT_DESCRIPTION_INDEX>
+            <TT_DESCRIPTION_INDEX>2</TT_DESCRIPTION_INDEX>
             <FAULT_LIGHT>push_ovhd_hyd_pump_switch_02_SEQ2</FAULT_LIGHT>
             <ID>2</ID>
           </UseTemplate>
@@ -1385,7 +1385,7 @@
             <FAULT_LIGHT>O07_011_LT0</FAULT_LIGHT>
             <LOCAL_VAR>XMLVAR_HYDRAULICS_C1</LOCAL_VAR>
             <IE_NAME>knob_ovhd_hyd_demand_pump_sel_01</IE_NAME>
-            <TT_DESCRIPTION_ID>@TT_Package.ELECTRICAL_SWITCH_BATTERY_MASTER_ACTION_SET</TT_DESCRIPTION_ID>
+            <TT_DESCRIPTION_ID>@TT_Package.AIRLINER_OVHD_DEMAND_PUMP_SWITCH_ACTION</TT_DESCRIPTION_ID>
             <TOOLTIP_TITLE>@TT_Package.SWITCH_HYDRAULICS_PUMP_MODE_TITLE</TOOLTIP_TITLE>
             <TOOLTIP_TITLE_INDEX>'C1'</TOOLTIP_TITLE_INDEX>
           </UseTemplate>
@@ -1397,7 +1397,7 @@
             <FAULT_LIGHT>O07_012_LT0</FAULT_LIGHT>
             <LOCAL_VAR>XMLVAR_HYDRAULICS_C2</LOCAL_VAR>
             <IE_NAME>knob_ovhd_hyd_demand_pump_sel_02</IE_NAME> 
-            <TT_DESCRIPTION_ID>@TT_Package.ELECTRICAL_SWITCH_BATTERY_MASTER_ACTION_SET</TT_DESCRIPTION_ID>
+            <TT_DESCRIPTION_ID>@TT_Package.AIRLINER_OVHD_DEMAND_PUMP_SWITCH_ACTION</TT_DESCRIPTION_ID>
             <TOOLTIP_TITLE>@TT_Package.SWITCH_HYDRAULICS_PUMP_MODE_TITLE</TOOLTIP_TITLE>
             <TOOLTIP_TITLE_INDEX>'C2'</TOOLTIP_TITLE_INDEX>
           </UseTemplate> 
@@ -1413,6 +1413,34 @@
             <TOOLTIP_TITLE>@TT_Package.AIRLINER_OVHD_DEMAND_PUMP_SWITCH_TITLE</TOOLTIP_TITLE>
           </UseTemplate> 
 
+        </Component>
+
+        <!-- Match the demand selectors to pumps 5 and 6, never the engine pumps.
+             Circuit 90 is C2 on bus 4. Restore only a connection we shed. -->
+        <Component ID="Hydraulic_Pump_Control">
+          <UseTemplate Name="ASOBO_GT_Update">
+            <FREQUENCY>5</FREQUENCY>
+            <UPDATE_CODE>
+              (L:B777_HYD_DEMAND_1, Bool) (A:HYDRAULIC SWITCH:5, Bool) != if{
+                5 (&gt;K:HYDRAULIC_SWITCH_TOGGLE)
+              }
+              (L:B777_HYD_DEMAND_2, Bool) (A:HYDRAULIC SWITCH:6, Bool) != if{
+                6 (&gt;K:HYDRAULIC_SWITCH_TOGGLE)
+              }
+              4 (A:1:CIRCUIT CONNECTION ON:90, Bool) sp0
+              (L:B777_HYD_SHED_C2, Bool) if{
+                l0 if{
+                  90 4 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE)
+                  1 (&gt;O:C2Disconnected)
+                }
+              } els{
+                (O:C2Disconnected) if{
+                  l0 ! if{ 90 4 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE) }
+                  0 (&gt;O:C2Disconnected)
+                }
+              }
+            </UPDATE_CODE>
+          </UseTemplate>
         </Component>
 
           <!--<Component ID="RAT_button">
@@ -1770,7 +1798,7 @@
           <ID>2</ID>
           <TT_DESCRIPTION_ID>@TT_Package.ELECTRICAL_SWITCH_GENERATOR_ACTION</TT_DESCRIPTION_ID>
 					<TOOLTIP_TITLE>@TT_Package.ELECTRICAL_SWITCH_GENERATOR_TITLE</TOOLTIP_TITLE>
-          <TOOLTIPID>%((A:GENERAL ENG MASTER ALTERNATOR:2, bool))%{if}TT:COCKPIT.TOOLTIPS.GENERATOR_L1_TURN_OFF%{else}TT:COCKPIT.TOOLTIPS.GENERATOR_L1_TURN_ON%{end}</TOOLTIPID>
+          <TOOLTIPID>%((A:GENERAL ENG MASTER ALTERNATOR:2, bool))%{if}TT:COCKPIT.TOOLTIPS.GENERATOR_R1_TURN_OFF%{else}TT:COCKPIT.TOOLTIPS.GENERATOR_R1_TURN_ON%{end}</TOOLTIPID>
           <TT_DESCRIPTION_INDEX>2</TT_DESCRIPTION_INDEX>
           <ENGINE_ID>2</ENGINE_ID>
           <FAILURE_CIRCUIT>93</FAILURE_CIRCUIT>
@@ -1798,13 +1826,50 @@
           <OFF_TOOLTIP>COCKPIT.TOOLTIPS.BUS_TIE_2_SET_AUTO</OFF_TOOLTIP>
         </UseTemplate>
 
+        <!-- Ground service charger supply (Continental 777, section 6.6 p. 6).
+             Right main includes primary external power. Bus 1 is an alternate only
+             with the APU generator online. Neither battery can reach 26 V alone. -->
+        <Component ID="APU_Battery_Charger">
+          <UseTemplate Name="ASOBO_GT_Update">
+            <FREQUENCY>10</FREQUENCY>
+            <UPDATE_CODE>
+              7 (A:1:BUS CONNECTION ON:5, Bool) sp0
+              7 (A:1:BUS CONNECTION ON:1, Bool) sp1
+
+              <!-- Select one source. Leave the electric starter on the APU battery. -->
+              0 sp2
+              (A:APU PCT STARTER, Percent) 0 &lt;= if{
+                (A:ELECTRICAL MAIN BUS VOLTAGE:5, Volts) 26 &gt;=
+                7 (A:1:BUS BREAKER PULLED:5, Bool) ! and if{
+                  5 sp2
+                } els{
+                  (A:APU GENERATOR ACTIVE:1, Bool)
+                  (A:APU GENERATOR SWITCH:1, Bool) and
+                  (A:ELECTRICAL MAIN BUS VOLTAGE:1, Volts) 26 &gt;= and
+                  7 (A:1:BUS BREAKER PULLED:1, Bool) ! and if{
+                    1 sp2
+                  }
+                }
+              }
+
+              <!-- Open the old feed before closing the other on a subsequent update. -->
+              l0 l2 5 != and if{ 7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
+              l1 l2 1 != and if{ 7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
+              l0 l1 or ! if{
+                l2 5 == if{ 7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
+                l2 1 == if{ 7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
+              }
+            </UPDATE_CODE>
+          </UseTemplate>
+        </Component>
+
         <!-- Set var indicating if DC and AC bus are connected -->
 				<UseTemplate Name="ASOBO_GT_Update">
 					<FREQUENCY>1</FREQUENCY>
 					<UPDATE_CODE>
             1 (A:1:BUS CONNECTION ON:4, Bool) (&gt;L:XMLVAR_BusLeftToMain_Connected)
             1 (A:1:BUS CONNECTION ON:5, Bool) (&gt;L:XMLVAR_BusRightToMain_Connected)
-            6 (A:1:BUS CONNECTION ON:6, Bool) (&gt;L:XMLVAR_BattToHotBatt_Connected)
+            2 (A:1:BUS CONNECTION ON:6, Bool) (&gt;L:XMLVAR_BattToHotBatt_Connected)
 					</UPDATE_CODE>
 				</UseTemplate>
 
@@ -5463,11 +5528,10 @@
         <UseTemplate Name="ASOBO_GT_Update">
           <FREQUENCY>5</FREQUENCY>
           <UPDATE_CODE>
-						(A:GEAR HANDLE POSITION, Bool) (A:GEAR POSITION, percent) 99.9 &gt; and (&gt;O:_ShouldBeConnectedToPowerGrid)
+						(A:GEAR HANDLE POSITION, Bool) (A:GEAR CENTER POSITION, percent) 99.9 &gt; and (&gt;O:_ShouldBeConnectedToPowerGrid)
 						(O:_ShouldBeConnectedToPowerGrid) sp0
-						1 (&gt;A:BUS LOOKUP INDEX, Number)
-						(A:CIRCUIT CONNECTION ON:61, Bool) l0 != if{ 61 1 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE) }
-						(A:CIRCUIT CONNECTION ON:64, Bool) l0 != if{ 64 1 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE) }
+						1 (A:1:CIRCUIT CONNECTION ON:61, Bool) l0 != if{ 61 1 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE) }
+						1 (A:1:CIRCUIT CONNECTION ON:66, Bool) l0 != if{ 66 1 (&gt;K:2:ELECTRICAL_BUS_TO_CIRCUIT_CONNECTION_TOGGLE) }
           </UPDATE_CODE>
         </UseTemplate>
         <UseTemplate Name="ASOBO_AIRLINER_Update_Set_Potentiometer_On_Takeoff">

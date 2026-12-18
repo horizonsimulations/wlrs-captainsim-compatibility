@@ -2,14 +2,13 @@ class FMC_MAINT_ADIRU_Monitor {
     static ShowPage(fmc) {
         fmc.clearDisplay();
 
-        SimVar.SetSimVarValue("L:FMC_UPDATE_CURRENT_PAGE", "number", 1);
+        let displayedState;
 
-        var adiruState = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
-        if (adiruState == 0) { adiruState = "NOT ALIGNED[color]red"; }
-        if (adiruState == 1) { adiruState = "ALIGNING[color]yellow"; }
-        if (adiruState == 2) { adiruState = "ALIGNED[color]green"; }
-                
         const updateView = () => {
+            const state = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
+            if (state === displayedState) return;
+            displayedState = state;
+            const adiruState = ["NOT ALIGNED[color]red", "ALIGNING[color]yellow", "ALIGNED[color]green"][state] || "FAILED[color]red";
             fmc.setTemplate([
                 ["ADIRU MONITOR"],
                 [],
@@ -26,18 +25,21 @@ class FMC_MAINT_ADIRU_Monitor {
                 ["<INDEX", ""]
             ]);
         }
+        fmc.pageUpdate = updateView;
+        fmc.refreshPageCallback = updateView;
         updateView();
 
         fmc.onLeftInput[2] = () => {
-            if (adiruState == 1) {
-                SimVar.SetSimVarValue("L:B777_ADIRU_STATE", "Enum", 2);
-            }
-            
-            if (adiruState == 0) {
+            const state = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
+            if (!SimVar.GetSimVarValue("L:B777_ADIRU_BUTTON_STATE", "Bool")) {
                 fmc.showErrorMessage("ADIRU BUTTON OFF");
+            } else if (!SimVar.GetSimVarValue("CIRCUIT ON:9", "Bool")) {
+                fmc.showErrorMessage("ADIRU NO POWER");
+            } else if (state === 1) {
+                fmc.HorizonSimBase.adiru.instantAlignRequested = true;
+            } else if (state !== 2) {
+                fmc.showErrorMessage(state === -1 ? "ADIRU FAILED" : "ADIRU NOT READY");
             }
-
-            FMC_MAINT_ADIRU_Monitor.ShowPage(fmc);
         };
 
         fmc.onLeftInput[1] = () => {

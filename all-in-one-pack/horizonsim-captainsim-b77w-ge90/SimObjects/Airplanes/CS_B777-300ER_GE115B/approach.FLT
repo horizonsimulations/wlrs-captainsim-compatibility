@@ -108,6 +108,7 @@ FoldingWingsState=0, 0
 AuxPowerUnitSwitch=False
 
 [Electrical.0]
+bus.7 = bus.5:0, bus.1:0
 alternator.3=False
 circuit.76 = True,0.5
 circuit.77 = True,0.5
@@ -123,6 +124,10 @@ XMLVAR_Transponder_Mode=3
 XMLVAR_Battery_Switch_State=1
 XMLVAR_SeatBelts=1
 B777_MFD_NAV_MODE=2
+XMLVAR_HYDRAULICS_DEMAND_LEFT=1
+XMLVAR_HYDRAULICS_DEMAND_RIGHT=1
+XMLVAR_HYDRAULICS_C1=1
+XMLVAR_HYDRAULICS_C2=1
 B777_ADIRU_STATE=2
 B777_ADIRU_BUTTON_STATE=1
 B777_FUEL_JETTISON_ACTIVE_L=0

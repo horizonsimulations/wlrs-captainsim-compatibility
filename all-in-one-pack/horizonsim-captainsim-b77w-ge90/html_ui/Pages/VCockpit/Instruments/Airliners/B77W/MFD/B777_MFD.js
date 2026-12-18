@@ -30,9 +30,7 @@ class B777_MFD extends BaseAirliners {
     onUpdate(_deltaTime) {
         super.onUpdate(_deltaTime);
         if (SimVar.GetSimVarValue("L:B777_SCREEN_STATE", "Number") == 0) {
-            setTimeout(function() {
-                document.getElementById("BlackBox").style.display = "block";
-            }, 800);
+            document.getElementById("BlackBox").style.display = "block";
             return;
         }
         else {
@@ -116,7 +114,7 @@ class B777_MFD_MainPage extends NavSystemPage {
         const adiruState = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
         const IRSMinutesLeft = Math.floor(SimVar.GetSimVarValue("L:B777_ADIRU_TIME_LEFT", "Enum"));
 
-        if (adiruState == 0) {
+        if (adiruState <= 0) {
             this.trkBox.style.display = "";
             this.irsTimes.style.display = "none";
             this.mapInstrument.style.display = "none";

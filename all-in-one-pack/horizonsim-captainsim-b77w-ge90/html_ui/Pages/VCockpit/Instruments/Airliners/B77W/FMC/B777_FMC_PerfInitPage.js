@@ -138,7 +138,7 @@ class FMCPerfInitPage {
                     store.requestData = "\xa0SENDING";
                     updateView();
                     const getInfo = async () => {
-                        getSimBriefPlan(fmc, store, updateView);
+                        return getSimBriefPlan(fmc, store, updateView);
                     };
 
                     getInfo()
@@ -209,12 +209,15 @@ class FMCPerfInitPage {
     }
 
     static setTOFlexTemp(fmc) {
-        fmc.setThrustTakeOffTemp(fmc.simbrief.takeOffPlanRunway.flex_temperature);
+        const runway = fmc.simbrief.takeOffPlanRunway;
+        if (!runway) return;
+        if (runway.flex_temperature) fmc.setThrustTakeOffTemp(runway.flex_temperature);
+        if (!runway.thrust_setting) return;
         
-        if (fmc.indexOf(fmc.simbrief.takeOffPlanRunway.thrust_setting, "1") != -1) {
+        if (runway.thrust_setting.indexOf("1") != -1) {
             fmc.setThrustTakeOffMode(1);
         }
-        else if (fmc.indexOf(fmc.simbrief.takeOffPlanRunway.thrust_setting, "2") != -1) {
+        else if (runway.thrust_setting.indexOf("2") != -1) {
             fmc.setThrustTakeOffMode(2);
         }
         else {

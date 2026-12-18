@@ -20,9 +20,7 @@ class B777_PFD extends BaseAirliners {
     onUpdate(_deltaTime) {
         super.onUpdate(_deltaTime);
         if (SimVar.GetSimVarValue("L:B777_SCREEN_STATE", "Number") == 0) {
-            setTimeout(function() {
-                document.getElementById("BlackBox").style.display = "block";
-            }, 500);
+            document.getElementById("BlackBox").style.display = "block";
             return;
         }
         else {
@@ -73,7 +71,7 @@ class B777_PFD_MainPage extends NavSystemPage {
     onUpdate(_deltaTime) {
         const adiruState = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
 
-        if (adiruState == 0) {
+        if (adiruState <= 0) {
             this.attBox.setAttribute("style", "");
             this.attBoxText.style.display = "";
             this.attBoxRect.style.display = "";

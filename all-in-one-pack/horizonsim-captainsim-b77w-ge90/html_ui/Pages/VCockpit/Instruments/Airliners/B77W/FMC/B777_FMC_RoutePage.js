@@ -267,6 +267,8 @@ class FMCRoutePage {
             REQUEST DATA
             */
             this._fmc.onLeftInput[2] = () => {
+                if (this.store.requestData === "\xa0SENDING") return;
+                this.rteUplinkReady = false;
                 this.store.requestData = "\xa0SENDING";
                 this.update(true);
                 getSimBriefPlan(this._fmc).then(result => {
@@ -276,8 +278,6 @@ class FMCRoutePage {
                             this.rteUplinkReady = true;
                             this._fmc.setMsg("ROUTE 1 UPLINK READY");
                             Coherent.call("PLAY_INSTRUMENT_SOUND", "uplink_chime");
-                        } else {
-                            this._fmc.showErrorMessage("WRONG PILOT ID");
                         }
                         this.update(true);
                     }, this._fmc.getInsertDelay());
@@ -300,7 +300,8 @@ class FMCRoutePage {
                 }
             };
             this._fmc.onRightInput[3] = () => {
-                if (this._fmc.simbrief.rteUplinkReady) {
+                if (this.rteUplinkReady) {
+                    this.rteUplinkReady = false;
                     this._fmc.simbrief.rteUplinkReady = false;
                     this.store.uplinkSeparator = "";
                     this.store.loadUplink = "";

@@ -354,7 +354,7 @@ class Jet_MFD_NDCompass extends Jet_NDCompass {
     }
     updateIRS() {
         const adiruState = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
-        if (adiruState == 0) {
+        if (adiruState <= 0) {
             if (this.displayMode === Jet_NDCompass_Display.ARC) {
                 this.currentRefValue.setAttribute("display", "none");
                 this.currentRefType.setAttribute("display", "none");
@@ -382,6 +382,7 @@ class Jet_MFD_NDCompass extends Jet_NDCompass {
                 this.currentRefType.setAttribute("display", "");
                 this.currentRefMode.setAttribute("display", "");
                 this.rotatingCircle.setAttribute("display", "");
+                this.trackingGroup.setAttribute("display", "");
                 this.rangeGroup.setAttribute("display", "");
                 this.textHeading.setAttribute("display", "");   //not working for some reason, check this later 
             }

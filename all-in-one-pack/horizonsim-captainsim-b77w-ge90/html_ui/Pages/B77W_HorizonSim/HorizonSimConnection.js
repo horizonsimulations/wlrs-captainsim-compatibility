@@ -125,67 +125,71 @@ const getATIS = async (icao, lines, type, store, updateView) => {
 /*
     GETS SIMBIREF OFP AND SAVES DATA TO FMC MEMORY
 */
-const getSimBriefPlan = (fmc, store, updateView) => {
-    const userid = WTDataStore.get("OPTIONS_SIMBRIEF_ID", "");
-    const username = WTDataStore.get("OPTIONS_SIMBRIEF_USER", "");
+const getSimBriefPlan = async (fmc, store, updateView) => {
+    const userid = WTDataStore.get("OPTIONS_SIMBRIEF_ID", "").trim();
+    const username = WTDataStore.get("OPTIONS_SIMBRIEF_USER", "").trim();
     if (!userid && !username) {
         fmc.showErrorMessage("NO SIMBRIEF ID/USERNAME");
-        throw ("No simbrief username provided");
+        return;
     }
     
     const handleData = (data) => {
-        fmc.simbrief["aircraftICAO"] = data.aircraft.icaocode;
-        fmc.simbrief["aircraftBaseType"] = data.aircraft.base_type;
-        fmc.simbrief["units"] = data.params.units;
-        fmc.simbrief["route"] = data.general.route;
-        fmc.simbrief["cruiseAltitude"] = data.general.initial_altitude;
-        fmc.simbrief["originIcao"] = data.origin.icao_code;
-        fmc.simbrief["destinationIcao"] = data.destination.icao_code;
-        fmc.simbrief["originPlanRwy"] = data.origin.plan_rwy;
-        fmc.simbrief["destinationPlanRwy"] = data.destination.plan_rwy;
-        fmc.simbrief["blockFuel"] = data.fuel.plan_ramp;
-        fmc.simbrief["estZfw"] = data.weights.est_zfw;
-        fmc.simbrief["costIndex"] = data.general.costindex;
-        fmc.simbrief["navlog"] = data.navlog.fix;
-        fmc.simbrief["icao_airline"] = typeof data.general.icao_airline === 'string' ? data.general.icao_airline : "";
-        fmc.simbrief["flight_number"] = data.general.flight_number;
-        fmc.simbrief["alternateIcao"] = data.alternate.icao_code; // under work, this can be multiple alternates
-        fmc.simbrief["alternatePlanRwy"] = data.alternate.plan_rwy;
-        fmc.simbrief["avgTropopause"] = data.general.avg_tropopause;
+        const plan = {};
+        const fixes = data.navlog && data.navlog.fix;
+        const alternate = Array.isArray(data.alternate) ? data.alternate[0] : data.alternate;
+        plan["aircraftICAO"] = data.aircraft.icaocode;
+        plan["aircraftBaseType"] = data.aircraft.base_type;
+        plan["units"] = data.params.units;
+        plan["route"] = data.general.route;
+        plan["cruiseAltitude"] = data.general.initial_altitude;
+        plan["originIcao"] = data.origin.icao_code;
+        plan["destinationIcao"] = data.destination.icao_code;
+        plan["originPlanRwy"] = data.origin.plan_rwy;
+        plan["destinationPlanRwy"] = data.destination.plan_rwy;
+        plan["blockFuel"] = data.fuel.plan_ramp;
+        plan["estZfw"] = data.weights.est_zfw;
+        plan["costIndex"] = data.general.costindex;
+        plan["navlog"] = fixes ? [].concat(fixes) : [];
+        plan["icao_airline"] = typeof data.general.icao_airline === 'string' ? data.general.icao_airline : "";
+        plan["flight_number"] = data.general.flight_number;
+        plan["alternateIcao"] = (alternate || {}).icao_code; // under work, this can be multiple alternates
+        plan["alternatePlanRwy"] = (alternate || {}).plan_rwy;
+        plan["avgTropopause"] = data.general.avg_tropopause;
         /* TIMES */
-        fmc.simbrief["ete"] = data.times.est_time_enroute;
-        fmc.simbrief["blockTime"] = data.times.est_block;
-        fmc.simbrief["outTime"] = data.times.est_out;
-        fmc.simbrief["onTime"] = data.times.est_on;
-        fmc.simbrief["inTime"] = data.times.est_in;
-        fmc.simbrief["offTime"] = data.times.est_off;
+        plan["ete"] = data.times.est_time_enroute;
+        plan["blockTime"] = data.times.est_block;
+        plan["outTime"] = data.times.est_out;
+        plan["onTime"] = data.times.est_on;
+        plan["inTime"] = data.times.est_in;
+        plan["offTime"] = data.times.est_off;
         /* FUEL */
-        fmc.simbrief["taxiFuel"] = data.fuel.taxi;
-        fmc.simbrief["tripFuel"] = data.fuel.enroute_burn;
-        fmc.simbrief["altnFuel"] = data.fuel.alternate_burn;
-        fmc.simbrief["finResFuel"] = data.fuel.reserve;
-        fmc.simbrief["contFuel"] = data.fuel.contingency;
+        plan["taxiFuel"] = data.fuel.taxi;
+        plan["tripFuel"] = data.fuel.enroute_burn;
+        plan["altnFuel"] = data.fuel.alternate_burn;
+        plan["finResFuel"] = data.fuel.reserve;
+        plan["contFuel"] = data.fuel.contingency;
         /* DISTANCE */
-        fmc.simbrief["route_distance"] = data.general.route_distance;
+        plan["route_distance"] = data.general.route_distance;
         /* PASSENGER */
-        fmc.simbrief["paxCount"] = data.general.passengers;
+        plan["paxCount"] = data.general.passengers;
         /* WEIGHT */
-        fmc.simbrief["payload"] = data.weights.payload;
-        fmc.simbrief["cargoLoad"] = data.weights.cargo;
+        plan["payload"] = data.weights.payload;
+        plan["cargoLoad"] = data.weights.cargo;
 
         /* FIND THE TAKEOFF PLAN RUNWAY */
-        fmc.simbrief["takeOffPlanRunway"] = findRunway(data, fmc.simbrief["originPlanRwy"]);
+        plan["takeOffPlanRunway"] = findRunway(data, plan["originPlanRwy"]);
 
-        fmc.simbrief.rteUplinkReady = true;
-        fmc.simbrief.perfUplinkReady = true;
-        return fmc.simbrief;
+        plan.rteUplinkReady = true;
+        plan.perfUplinkReady = true;
+        return Object.assign(fmc.simbrief, plan);
     };
 
     const handleError = (_err) => {
-        fmc.showErrorMessage("UNABLE TO LOAD CLEARANCE");
-        fmc.simbrief.rteUplinkReady = true;
-        fmc.simbrief.perfUplinkReady = true;
-        updateView();
+        // wrong pilot id is the most obvious error here, so lets show that
+        fmc.showErrorMessage(_err && _err.status === 400 ? "WRONG PILOT ID" : "UNABLE TO LOAD CLEARANCE");
+        fmc.simbrief.rteUplinkReady = false;
+        fmc.simbrief.perfUplinkReady = false;
+        if (updateView) updateView();
     };
 
     if (username) {
@@ -196,12 +200,9 @@ const getSimBriefPlan = (fmc, store, updateView) => {
 
     // Define the findRunway function
     function findRunway(data, plannedRunway) {
-        for (let i = 0; i < data.tlr.takeoff.runway.length; i++) {
-            if (data.tlr.takeoff.runway[i].identifier === plannedRunway) {
-                return data.tlr.takeoff.runway[i];
-            }
-        }
-        return null;
+        if (!data.tlr || !data.tlr.takeoff || !data.tlr.takeoff.runway) return null;
+        const runways = [].concat(data.tlr.takeoff.runway);
+        return runways.find(runway => runway && runway.identifier === plannedRunway) || null;
     }
 };
 
@@ -271,17 +272,16 @@ const convertWaypointIdentCoords = (ident) => {
 }
 
 const getFplnFromSimBrief = async (fmc) => {
-    this.url = "http://www.simbrief.com/api/xml.fetcher.php?json=1&username=" + WTDataStore.get("OPTIONS_SIMBRIEF_USER", "");
-    const userID = WTDataStore.get("OPTIONS_SIMBRIEF_ID", "");
-    if (userID != "") {
-        this.url = "http://www.simbrief.com/api/xml.fetcher.php?json=1&userid=" + WTDataStore.get("OPTIONS_SIMBRIEF_ID", "");
-    }    
-    
-    let routeArr = fmc.simbrief.route.split(" ");
+    const plan = { ...fmc.simbrief };
+    if (!plan.originIcao || !plan.destinationIcao || !Array.isArray(plan.navlog)) {
+        fmc.setMsg("NO DATA[red]");
+        return;
+    }
+    let routeArr = (plan.route || "").trim().split(/\s+/).filter(Boolean);
     let partial = false;
     const fixCoords = new Map();
 
-    for (const fix of fmc.simbrief.navlog) {
+    for (const fix of plan.navlog) {
         fixCoords.set(fix.ident, new LatLongAlt(fix.pos_lat, fix.pos_long));
     }
 
@@ -318,7 +318,7 @@ const getFplnFromSimBrief = async (fmc) => {
     // HINT: defining these methods here in the order they will be called by the callbacks
     const updateFrom = () => {
         console.log("UPDATE FROMTO");
-        const from = fmc.simbrief.originIcao;
+        const from = plan.originIcao;
         fmc.flightPlanManager.setActiveWaypointIndex(0, () => {
             fmc.eraseTemporaryFlightPlan(() => {
                 fmc.flightPlanManager.clearFlightPlan(() => {
@@ -332,15 +332,15 @@ const getFplnFromSimBrief = async (fmc) => {
 
     const updateDestination = () => {
         console.log("UPDATE DESTINATION");
-        const dest = fmc.simbrief.destinationIcao;
+        const dest = plan.destinationIcao;
         fmc.updateRouteDestination(parseAirport(dest), updateFlightNumber);
     };
 
     const updateFlightNumber = () => {
-        let flightNo = fmc.simbrief.flight_number;
+        let flightNo = plan.flight_number;
         if (flightNo) {
-            if (typeof fmc.simbrief.icao_airline === "string") {
-                flightNo = `${fmc.simbrief.icao_airline}${flightNo}`;
+            if (typeof plan.icao_airline === "string") {
+                flightNo = `${plan.icao_airline}${flightNo}`;
             }
             fmc.updateFlightNo(flightNo);
             fmc.setMsg("FLT NUMBER UPLINK");
@@ -444,31 +444,14 @@ const getFplnFromSimBrief = async (fmc) => {
         addWaypoint();
     };
 
-    WTUtils.loadFile(url, (r) => {
-        json = JSON.parse(r);
-        if (!json || json === "") {
-            fmc.setMsg("NO DATA[red]");
-            return;
-        }
-        //else if (json.indexOf("Error") > -1) {
-        //    fmc.showErrorMessage("WRONG PILOTID");
-        //    return;
-        //}
-        let flightNo = json.general.flight_number;
-        if (typeof json.general.icao_airline === "string") {
-            flightNo = `${json.general.icao_airline}${flightNo}`;
-        }
-        fmc.updateFlightNo(flightNo);
-        const crz = json.general.initial_altitude;
-        fmc.setCruiseFlightLevelAndTemperature(crz);
-        fmc.flightPlanManager.pauseSync();
-        cleanSimBriefRoute();
-        updateFrom();
-    }, () => {
-        // wrong pilot id is the most obvious error here, so lets show that
-        fmc.setMsg("WRONG PILOT ID");
-        return;
-    });
+    //else if (json.indexOf("Error") > -1) {
+    //    fmc.showErrorMessage("WRONG PILOTID");
+    //    return;
+    //}
+    await cleanSimBriefRoute();
+    fmc.setCruiseFlightLevelAndTemperature(plan.cruiseAltitude);
+    fmc.flightPlanManager.pauseSync();
+    updateFrom();
 };
 
 /*

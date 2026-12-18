@@ -27,12 +27,12 @@ var B777_LowerEICAS_Stat;
             this.apuEGTUnit = document.querySelector("#egt-unit");
             this.apuOilPressUnit = document.querySelector("#press-unit");
             this.apuOilTempUnit = document.querySelector("#oilTemp-unit");
-            this.hydraulicL = document.querySelector('#pressL');
-            this.hydraulicC = document.querySelector('#pressC');
-            this.hydraulicR = document.querySelector('#pressR');
-            this.hydQtyL = document.querySelector("#hydQtyL");
-            this.hydQtyC = document.querySelector("#hydQtyC");
-            this.hydQtyR = document.querySelector("#hydQtyR");
+            this.hydraulicL = this.querySelector('#pressL');
+            this.hydraulicC = this.querySelector('#pressC');
+            this.hydraulicR = this.querySelector('#pressR');
+            this.hydQtyL = this.querySelector("#hydQtyL");
+            this.hydQtyC = this.querySelector("#hydQtyC");
+            this.hydQtyR = this.querySelector("#hydQtyR");
 
             this.apuEGT.textContent = "";
             this.apuEGTUnit.textContent = "";
@@ -51,9 +51,9 @@ var B777_LowerEICAS_Stat;
         }
 
         updateHydraulic() {
-            this.hydraulicL.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:1", "psi")).toFixed(0);
-            this.hydraulicC.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:3", "psi")).toFixed(0);
-            this.hydraulicR.textContent = (SimVar.GetSimVarValue("HYDRAULIC PRESSURE:2", "psi")).toFixed(0);
+            this.hydraulicL.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_L", "psi")).toFixed(0);
+            this.hydraulicC.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_C", "psi")).toFixed(0);
+            this.hydraulicR.textContent = (SimVar.GetSimVarValue("L:B777_HYD_PRESS_R", "psi")).toFixed(0);
 
             this.hydQtyL.textContent = ((SimVar.GetSimVarValue("HYDRAULIC RESERVOIR PERCENT:1", "percent"))/100).toFixed(2);
             this.hydQtyC.textContent = ((SimVar.GetSimVarValue("HYDRAULIC RESERVOIR PERCENT:3", "percent"))/100).toFixed(2);

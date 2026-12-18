@@ -200,11 +200,10 @@ var B777_LowerEICAS_Fuel;
             }
             this.fuelPreselected();
 
-            if (SimVar.GetSimVarValue("EXTERNAL POWER ON", "bool")) {
-                this.querySelector('#ExtLBox').setAttribute("style", "stroke: lime;");
-            } else {
-                this.querySelector('#ExtLBox').setAttribute("style", "var(--eicasWhite);");
-            }
+            const externalPower =
+                (SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE:1", "Bool") && SimVar.GetSimVarValue("EXTERNAL POWER ON:1", "Bool")) ||
+                (SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE:2", "Bool") && SimVar.GetSimVarValue("EXTERNAL POWER ON:2", "Bool"));
+            this.querySelector("#ExtLBox").style.stroke = externalPower ? "lime" : "white";
         }
         getTotalFuelInMegagrams() {
             let factor = this.gallonToMegapounds;
@@ -221,8 +220,9 @@ var B777_LowerEICAS_Fuel;
             return (SimVar.GetSimVarValue("FUELSYSTEM TANK QUANTITY:" + _index, "gallons") * factor);
         }
         fuelPreselected(){
-            let isRefueling = SimVar.GetSimVarValue("L:777_FUELING_STARTED_BY_USR", "Bool");
-            let preselectedFuelQty = SimVar.GetSimVarValue("L:777_FUEL_DESIRED", "Number");
+            let isRefueling = SimVar.GetSimVarValue("L:B777_FUELING_STARTED", "Bool");
+            let preselectedFuelQty = SimVar.GetSimVarValue("L:B777_FUEL_REQUEST", "KG");
+            if (!this.units) preselectedFuelQty /= 0.45359237;
             this.querySelector("#FuelPreselectValue").textContent = (preselectedFuelQty / 1000).toFixed(1);
             if (isRefueling == 1) {
                 this.querySelector("#FuelPreselect").setAttribute("style", "opacity: 100;");
