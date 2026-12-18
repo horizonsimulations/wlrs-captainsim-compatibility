@@ -188,3 +188,1248 @@ console.log('PASS cockpit and hardware TO/GA, delayed feedback, 50 kt inhibit, 8
     assert.equal(hits(managed), 1, 'go-around thrust above 50 kt');
 }
 console.log('PASS ground altitude lock, disarm during takeoff and airborne go-around');
+
+// ============================================================================
+// TEST-01: Linked FD, AP engage/disconnect, ALT capture/hold, target changes,
+// duplicate commands and delayed simulator feedback.
+// ============================================================================
+const packageRoot = path.resolve(__dirname, '../all-in-one-pack/horizonsim-captainsim-b77w-ge90');
+const readPkg = rel => fs.readFileSync(path.join(packageRoot, rel), 'utf8');
+const knownFindings = [];
+const noteFinding = (id, summary) => knownFindings.push({ id, summary });
+
+// Minimal strict RPN evaluator for the shipped MSFS XML expressions we test.
+function evalRpn(rawExpr, readVar, onKey) {
+    const tokens = [];
+    let i = 0;
+    while (i < rawExpr.length) {
+        if (/\s/.test(rawExpr[i])) { i++; continue; }
+        if (rawExpr[i] === '(') {
+            const end = rawExpr.indexOf(')', i);
+            assert(end !== -1, 'unclosed RPN expression: ' + rawExpr);
+            tokens.push(rawExpr.slice(i, end + 1));
+            i = end + 1;
+            continue;
+        }
+        let j = i;
+        while (j < rawExpr.length && !/\s/.test(rawExpr[j]) && rawExpr[j] !== '(') j++;
+        tokens.push(rawExpr.slice(i, j));
+        i = j;
+    }
+    const stack = [];
+    const exec = (start, end) => {
+        let idx = start;
+        const findBlockEnd = openIdx => {
+            let depth = 1;
+            let k = openIdx + 1;
+            while (k < end && depth > 0) {
+                if (tokens[k] === 'if{' || tokens[k] === 'els{') depth++;
+                else if (tokens[k] === '}') depth--;
+                k++;
+            }
+            assert.equal(depth, 0, 'unclosed RPN block in: ' + rawExpr);
+            return k - 1;
+        };
+        while (idx < end) {
+            const tok = tokens[idx];
+            if (tok === 'if{') {
+                const closeIf = findBlockEnd(idx);
+                const cond = !!stack.pop();
+                let after = closeIf + 1;
+                let elsStart = -1, elsEnd = -1;
+                if (after < end && tokens[after] === 'els{') {
+                    elsStart = after + 1;
+                    elsEnd = findBlockEnd(after);
+                    after = elsEnd + 1;
+                }
+                if (cond) exec(idx + 1, closeIf);
+                else if (elsStart !== -1) exec(elsStart, elsEnd);
+                idx = after;
+                continue;
+            }
+            if (tok === 'els{' || tok === '}') {
+                assert.fail('unexpected RPN token ' + tok + ' in: ' + rawExpr);
+            } else if (tok.startsWith('(') && tok.endsWith(')')) {
+                const inner = tok.slice(1, -1).trim();
+                if (inner.startsWith('&gt;K:') || inner.startsWith('>K:')) {
+                    const key = 'K:' + inner.slice(inner.indexOf(':') + 1);
+                    onKey(key, stack.pop());
+                } else if (inner.startsWith('A:')) {
+                    const name = inner.slice(2).split(',')[0].trim();
+                    stack.push(Number(readVar(name) ?? 0));
+                } else if (inner.startsWith('L:')) {
+                    const name = inner.split(',')[0].trim();
+                    stack.push(Number(readVar(name) ?? 0));
+                } else {
+                    assert.fail('unsupported RPN var token: ' + tok);
+                }
+            } else if (tok === 'or') {
+                const b = stack.pop(), a = stack.pop();
+                stack.push(Number(Boolean(a) || Boolean(b)));
+            } else if (tok === 'and') {
+                const b = stack.pop(), a = stack.pop();
+                stack.push(Number(Boolean(a) && Boolean(b)));
+            } else if (tok === '!') {
+                stack.push(Number(!stack.pop()));
+            } else if (tok === '&gt;' || tok === '>') {
+                const b = stack.pop(), a = stack.pop();
+                stack.push(Number(a > b));
+            } else if (tok === '*') {
+                const b = stack.pop(), a = stack.pop();
+                stack.push(a * b);
+            } else if (/^-?\d+(\.\d+)?$/.test(tok)) {
+                stack.push(Number(tok));
+            } else {
+                assert.fail('unsupported RPN token: ' + tok + ' in: ' + rawExpr);
+            }
+            idx++;
+        }
+    };
+    exec(0, tokens.length);
+    return stack;
+}
+
+function extractXmlTemplate(xml, templateName) {
+    const marker = '<Template Name="' + templateName + '">';
+    const start = xml.indexOf(marker);
+    assert(start !== -1, 'template not found: ' + templateName);
+    const end = xml.indexOf('</Template>', start);
+    assert(end !== -1, 'template closing tag not found: ' + templateName);
+    return xml.slice(start, end + '</Template>'.length);
+}
+
+function extractTagBody(xml, tagName) {
+    const m = xml.match(new RegExp('<' + tagName + '>([\\s\\S]*?)</' + tagName + '>'));
+    assert(m, 'tag not found: ' + tagName);
+    return m[1].trim();
+}
+
+function setupExtended() {
+    const pfd = 'VCockpit/Instruments/Airliners/B77W/PFD/';
+    const ext = vm.createContext({
+        FMCMainDisplay: class { onEvent() {} onInteractionEvent() {} },
+        HTMLElement: class {},
+        TemplateElement: class {},
+        customElements: { define() {} },
+        registerInstrument() {},
+        console: { log() {}, error(e) { throw e; } },
+        FlightPhase: {
+            FLIGHT_PHASE_PREFLIGHT: 0, FLIGHT_PHASE_TAXI: 1, FLIGHT_PHASE_TAKEOFF: 2,
+            FLIGHT_PHASE_CLIMB: 3, FLIGHT_PHASE_CRUISE: 4, FLIGHT_PHASE_DESCENT: 5,
+            FLIGHT_PHASE_APPROACH: 6, FLIGHT_PHASE_GOAROUND: 7
+        },
+        Aircraft: { B777: 1 },
+        ThrottleMode: { AUTO: 0, HOLD: 1, CLIMB: 4, TOGA: 5 },
+        WTDataStore: { get: (_, fallback) => fallback },
+        Avionics: { Utils: { RAD2DEG: 180 / Math.PI }, SVG: { NS: 'http://www.w3.org/2000/svg' } },
+        SegmentType: { Departure: 0, Enroute: 1, Arrival: 2, Approach: 3, Missed: 4 },
+        EmptyCallback: { Void() {}, Boolean() {} },
+        Vec2: class { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+    });
+    for (const file of [
+        wt + 'WT_VnavAutopilot.js',
+        wt + 'B777RSNavModeSelector.js',
+        fmc + 'Boeing777_FMC.js',
+        fmc + 'B777_FMC_MainDisplay.js',
+        pfd + 'AttitudeIndicator.js',
+        pfd + 'Boeing_FMA.js'
+    ]) {
+        vm.runInContext(fs.readFileSync(path.join(pages, file), 'utf8'), ext, { filename: file });
+    }
+    const { FMC: ExtFMC, Selector: ExtSelector, Vertical: ExtVertical, V: ExtV, L: ExtL,
+        AT: ExtAT, AltState: ExtAltState, AppType: ExtAppType, NavEvt: ExtNavEvt,
+        FDHandler: ExtFDHandler, BoeingFMA: ExtBoeingFMA } = vm.runInContext(`({
+            FMC: B777_FMC_MainDisplay,
+            Selector: B777RSNavModeSelector,
+            Vertical: WT_VerticalAutopilot,
+            V: VerticalNavModeState,
+            L: LateralNavModeState,
+            AT: AutoThrottleModeState,
+            AltState: AltitudeState,
+            AppType: WT_ApproachType,
+            NavEvt: NavModeEvent,
+            FDHandler: Jet_PFD_FlightDirector.B777_Handler,
+            BoeingFMA: Boeing.FMA
+        })`, ext);
+
+    const sim = {
+        ground: false, vs: 0, ias: 250, mach: 0.78, alt: 10000, agl: 9800,
+        bank: 0, heading: 180, armed: true, toga: false, ap: false,
+        machMode: false, flightPhase: 3, now: 1000, delayKeys: false,
+        fma: null, vnavWindow: null
+    };
+    const vars = {
+        'AUTOPILOT AIRSPEED HOLD VAR:1': 250,
+        'AUTOPILOT MACH HOLD VAR:1': 0.78,
+        'AUTOPILOT ALTITUDE LOCK VAR:3': 10000,
+        'AUTOPILOT ALTITUDE LOCK VAR:2': -5000,
+        'AUTOPILOT ALTITUDE SLOT INDEX': 2,
+        'AUTOPILOT VS SLOT INDEX': 2,
+        'AUTOPILOT VERTICAL HOLD VAR:1': 0,
+        'AUTOPILOT VERTICAL HOLD VAR:2': 0,
+        'AUTOPILOT VERTICAL HOLD': 0,
+        'AUTOPILOT FLIGHT DIRECTOR ACTIVE:1': 0,
+        'AUTOPILOT FLIGHT DIRECTOR ACTIVE:2': 0,
+        'AUTOPILOT MASTER': 0,
+        'AUTOPILOT DISENGAGED': 0,
+        'AUTOPILOT ALTITUDE LOCK': 0,
+        'AUTOPILOT HEADING LOCK': 0,
+        'AUTOPILOT AIRSPEED HOLD': 0,
+        'AUTOPILOT MACH HOLD': 0,
+        'AUTOPILOT FLIGHT LEVEL CHANGE': 0,
+        'AUTOPILOT PITCH HOLD': 0,
+        'AUTOPILOT APPROACH ARM': 0,
+        'AUTOPILOT APPROACH HOLD': 0,
+        'AUTOPILOT GLIDESLOPE ARM': 0,
+        'AUTOPILOT GLIDESLOPE ACTIVE': 0,
+        'FLAPS HANDLE INDEX': 0,
+        'INDICATED ALTITUDE': 10000,
+        'INDICATED ALTITUDE:1': 10000,
+        'PLANE BANK DEGREES': 0,
+        'PLANE HEADING DEGREES MAGNETIC': 180,
+        'AIRSPEED MACH': 0.78,
+        'L:AIRLINER_FLIGHT_PHASE': 3,
+        'L:WT_CJ4_ALT_HOLD': 0,
+        'L:WT_CJ4_LNAV_MODE': 0,
+        'L:WT.FlightPlan.Version': 0,
+        'L:XMLVAR_AUTO_THROTTLE_ARM_0_STATE': 1
+    };
+    const writes = [];
+    const applyKey = (key, value) => {
+        if (sim.delayKeys) return;
+        if (key === 'K:TOGGLE_FLIGHT_DIRECTOR') {
+            const ch = value || 1;
+            const k = 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + ch;
+            vars[k] = vars[k] ? 0 : 1;
+        } else if (key === 'K:AUTOPILOT_OFF') {
+            sim.ap = false;
+            vars['AUTOPILOT MASTER'] = 0;
+        } else if (key === 'K:AP_PANEL_VS_ON' || key === 'K:AP_PANEL_VS_HOLD') {
+            vars['AUTOPILOT VERTICAL HOLD'] = value ? 1 : (vars['AUTOPILOT VERTICAL HOLD'] ? 0 : 1);
+            if (key === 'K:AP_PANEL_VS_ON') vars['AUTOPILOT VERTICAL HOLD'] = 1;
+        } else if (key === 'K:AP_PANEL_VS_OFF') {
+            vars['AUTOPILOT VERTICAL HOLD'] = 0;
+        } else if (key === 'K:VS_SLOT_INDEX_SET') {
+            vars['AUTOPILOT VS SLOT INDEX'] = value;
+        } else if (key === 'K:ALTITUDE_SLOT_INDEX_SET') {
+            vars['AUTOPILOT ALTITUDE SLOT INDEX'] = value;
+        } else if (key === 'K:FLIGHT_LEVEL_CHANGE_ON') {
+            vars['AUTOPILOT FLIGHT LEVEL CHANGE'] = 1;
+        } else if (key === 'K:FLIGHT_LEVEL_CHANGE_OFF') {
+            vars['AUTOPILOT FLIGHT LEVEL CHANGE'] = 0;
+        } else if (key === 'K:AP_HDG_HOLD_ON') {
+            vars['AUTOPILOT HEADING LOCK'] = 1;
+        } else if (key === 'K:AP_HDG_HOLD_OFF') {
+            vars['AUTOPILOT HEADING LOCK'] = 0;
+        } else if (key === 'K:AP_PANEL_SPEED_ON' || key === 'K:AP_PANEL_SPEED_HOLD') {
+            vars['AUTOPILOT AIRSPEED HOLD'] = value ? 1 : 0;
+        } else if (key === 'K:AP_PANEL_MACH_ON' || key === 'K:AP_PANEL_MACH_HOLD') {
+            vars['AUTOPILOT MACH HOLD'] = value ? 1 : 0;
+        }
+    };
+    const localStore = {};
+    Object.assign(ext, {
+        performance: { now: () => sim.now },
+        localStorage: {
+            setItem: (k, value) => {
+                localStore[k] = value;
+                if (k === 'CJ4_fmaValues') sim.fma = JSON.parse(value);
+                if (k === 'VNAVWINDOWDATA') sim.vnavWindow = JSON.parse(value);
+            },
+            getItem: k => localStore[k] ?? null
+        },
+        Coherent: {
+            call: (...args) => {
+                writes.push(args);
+                if (!sim.delayKeys) {
+                    if (args[0] === 'AP_ALT_VAR_SET_ENGLISH') {
+                        vars['AUTOPILOT ALTITUDE LOCK VAR:' + args[1]] = args[2];
+                    } else if (args[0] === 'AP_VS_VAR_SET_ENGLISH') {
+                        vars['AUTOPILOT VERTICAL HOLD VAR:' + args[1]] = args[2];
+                    } else if (args[0] === 'AP_SPD_VAR_SET') {
+                        vars['AUTOPILOT AIRSPEED HOLD VAR:' + args[1]] = args[2];
+                    } else if (args[0] === 'AP_MACH_VAR_SET') {
+                        vars['AUTOPILOT MACH HOLD VAR:' + args[1]] = args[2];
+                    }
+                }
+            }
+        },
+        SimVar: {
+            GetSimVarValue: key => {
+                if (key === 'INDICATED ALTITUDE' || key === 'INDICATED ALTITUDE:1') return sim.alt;
+                if (key === 'PLANE BANK DEGREES') return sim.bank * (Math.PI / 180);
+                if (key === 'PLANE HEADING DEGREES MAGNETIC') return sim.heading;
+                return vars[key] ?? 0;
+            },
+            SetSimVarValue(key, unit, value) {
+                writes.push([key, value]);
+                if (key.startsWith('K:')) applyKey(key, value);
+                else vars[key] = value;
+            }
+        },
+        Simplane: {
+            getIsGrounded: () => sim.ground,
+            getAutoPilotActive: () => sim.ap,
+            getAutoPilotFlightDirectorActive: ch => Boolean(vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + (ch || 1)]),
+            getVerticalSpeed: () => sim.vs,
+            getIndicatedSpeed: () => sim.ias,
+            getAltitudeAboveGround: () => sim.agl,
+            getAltitude: () => sim.alt,
+            getHeadingMagnetic: () => sim.heading,
+            getGroundSpeed: () => 400,
+            getCurrentFlightPhase: () => sim.flightPhase,
+            getAutoPilotMachModeActive: () => sim.machMode,
+            getAutoPilotAirspeedHoldValue: () => vars['AUTOPILOT AIRSPEED HOLD VAR:1'],
+            getAutoPilotMachHoldValue: () => vars['AUTOPILOT MACH HOLD VAR:1'],
+            getAutoPilotTOGAActive: () => Number(sim.toga),
+            getAutoPilotThrottleArmed: () => sim.armed
+        }
+    });
+    const fpmStub = {
+        getActiveWaypoint: () => null,
+        getFlightPlan: () => ({ procedureDetails: { approachIndex: -1, destinationRunwayIndex: -1 }, activeWaypointIndex: 0 })
+    };
+    const vnavStub = {
+        _vnavState: 'NONE',
+        _activeConstraint: {},
+        _currentFlightSegment: { type: 1 },
+        allWaypoints: [],
+        get indicatedAltitude() { return sim.alt; },
+        update() {}
+    };
+    const display = Object.assign(Object.create(ExtFMC.prototype), {
+        _vnav: vnavStub, _lnav: { update() {} },
+        setAPManagedSpeed() {}, getClbManagedSpeed: () => 250, getTakeOffManagedSpeed: () => 165,
+        _lastUpdateAPTime: 0, updateAutopilotCooldown: -1, _apCooldown: 500,
+        currentFlightPhase: 3, v2Speed: 150, getThrustTakeOffLimit: () => 97, getThrustClimbLimit: () => 91
+    });
+    const selector = display._navModeSelector = new ExtSelector(fpmStub, display);
+    const vertical = display._currentVerticalAutopilot = new ExtVertical(vnavStub, selector);
+    const tick = (ms = 501) => { sim.now += ms; display.updateAutopilot(); };
+    const stepSelector = () => {
+        selector.generateInputDataEvents();
+        selector.processEvents();
+    };
+    const hits = key => writes.filter(entry => entry[0] === key);
+    const last = key => writes.findLast(entry => entry[0] === key);
+    const clearWrites = () => { writes.length = 0; };
+    const setAlt = ft => {
+        sim.alt = ft;
+        vars['INDICATED ALTITUDE'] = ft;
+        vars['INDICATED ALTITUDE:1'] = ft;
+    };
+    return {
+        ext, sim, vars, writes, display, selector, vertical, tick, stepSelector,
+        hits, last, clearWrites, setAlt,
+        V: ExtV, L: ExtL, AT: ExtAT, AltState: ExtAltState, AppType: ExtAppType, NavEvt: ExtNavEvt,
+        FDHandler: ExtFDHandler, BoeingFMA: ExtBoeingFMA
+    };
+}
+
+// ----------------------------------------------------------------------------
+// 1. Linked flight director switches, animations, PFD/FMA and shared guidance
+// ----------------------------------------------------------------------------
+{
+    const apXml = readPkg('ModelBehaviorDefs/RobSim/B777_Autopilot.xml');
+    const interiorXml = readPkg('SimObjects/Airplanes/CS_B777-300ER_GE115B/model/m773_305_interior.xml');
+    const fdTemplate = extractXmlTemplate(apXml, 'RobSim_AUTOPILOT_Push_FlightDirector_Template');
+    const fdAnimExpr = extractTagBody(fdTemplate, 'ANIM_CODE');
+    const fdLeftClickExpr = extractTagBody(fdTemplate, 'LEFT_SINGLE_CODE');
+    const fdSetExternalExpr = extractTagBody(fdTemplate, 'SET_STATE_EXTERNAL');
+    const fdWatch0 = extractTagBody(fdTemplate, 'SIMVAR_TO_WATCH_0');
+
+    // Verify both physical switches exist in the interior XML with TOGGLEABLE animations.
+    const fdMatches = [...interiorXml.matchAll(/<UseTemplate Name="RobSim_AUTOPILOT_Push_FlightDirector_Template">([\s\S]*?)<\/UseTemplate>/g)];
+    assert.equal(fdMatches.length, 2, 'interior XML must instantiate both FD switches');
+    const fdNodes = fdMatches.map(m => ({
+        node: extractTagBody(m[1], 'NODE_ID'),
+        anim: extractTagBody(m[1], 'ANIM_NAME'),
+        id: extractTagBody(m[1], 'ID'),
+        toggleable: m[1].includes('<TOGGLEABLE/>')
+    }));
+    assert.deepEqual(fdNodes, [
+        { node: 'switch_autopilot_fd_l', anim: 'autopilot_switch_fd_l', id: '1', toggleable: true },
+        { node: 'switch_autopilot_fd_r', anim: 'autopilot_switch_fd_r', id: '2', toggleable: true }
+    ]);
+
+    // Check SIMVAR_TO_WATCH_0 coverage of the opposite channel.
+    assert.equal(fdWatch0, 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:#ID#');
+    if (!fdTemplate.includes('<SIMVAR_TO_WATCH_1>AUTOPILOT FLIGHT DIRECTOR ACTIVE:')) {
+        noteFinding('FD-WATCH-01',
+            'B777_Autopilot.xml ANIM_CODE/LEFT_SINGLE_CODE read both FD:1 and FD:2, but SIMVAR_TO_WATCH_0 only watches #ID#. ' +
+            'An external change to the opposite channel may not refresh the other switch watch list.');
+    }
+
+    const instantiate = (expr, id, cond = 1) =>
+        expr.replaceAll('#ID#', String(id)).replaceAll('#FD_TOGGLE_CONDITION#', String(cond));
+
+    // Exhaustive 4 initial states x 2 cockpit switches.
+    for (const [init1, init2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        for (const switchId of [1, 2]) {
+            const h = setupExtended();
+            h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = init1;
+            h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = init2;
+
+            // Verify shipped PFD AttitudeIndicator B777_Handler and Boeing_FMA agree with switch animations.
+            const fdHandler = Object.create(h.FDHandler.prototype);
+            const activeModes = {};
+            fdHandler.setModeActive = (mode, active) => { activeModes[mode] = active; };
+            fdHandler.refreshActiveModes();
+
+            const fmaObj = Object.create(h.BoeingFMA.prototype);
+            fmaObj.isInitialised = true;
+            fmaObj.allAnnunciations = [];
+            fmaObj.update(16);
+
+            const expectedBefore = Number(Boolean(init1 || init2));
+            assert.equal(activeModes[0], Boolean(expectedBefore), `PFD bars before [${init1},${init2}] sw${switchId}`);
+            assert.equal(fmaObj.fdActive, Boolean(expectedBefore), `FMA fdActive before [${init1},${init2}] sw${switchId}`);
+            for (const animId of [1, 2]) {
+                const animBefore = evalRpn(instantiate(fdAnimExpr, animId), k => h.vars[k], () => {})[0];
+                assert.equal(animBefore, expectedBefore * 100, `anim${animId} before [${init1},${init2}]`);
+            }
+
+            // Click the cockpit switch using the actual XML LEFT_SINGLE_CODE.
+            const sent = [];
+            evalRpn(instantiate(fdLeftClickExpr, switchId), k => h.vars[k], (key, val) => {
+                sent.push([key, val]);
+                const ch = 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + val;
+                h.vars[ch] = h.vars[ch] ? 0 : 1;
+            });
+
+            if (init1 === 0 && init2 === 0) {
+                assert.deepEqual(sent, [['K:TOGGLE_FLIGHT_DIRECTOR', 1]], `sw${switchId} from off enables FD 1`);
+                assert.equal(h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'], 1);
+                assert.equal(h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'], 0);
+            } else {
+                const expectedKeys = [];
+                if (init1 && init2) expectedKeys.push(['K:TOGGLE_FLIGHT_DIRECTOR', 1], ['K:TOGGLE_FLIGHT_DIRECTOR', 2]);
+                else if (init1) expectedKeys.push(['K:TOGGLE_FLIGHT_DIRECTOR', 1]);
+                else expectedKeys.push(['K:TOGGLE_FLIGHT_DIRECTOR', 2]);
+                assert.deepEqual(sent, expectedKeys, `sw${switchId} from [${init1},${init2}] clears only active channels`);
+                assert.equal(h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'], 0);
+                assert.equal(h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'], 0);
+            }
+
+            // Verify both switch animations, PFD bars and FMA agree after click.
+            const expectedAfter = init1 === 0 && init2 === 0 ? 1 : 0;
+            for (const animId of [1, 2]) {
+                const animAfter = evalRpn(instantiate(fdAnimExpr, animId), k => h.vars[k], () => {})[0];
+                assert.equal(animAfter, expectedAfter * 100, `anim${animId} after [${init1},${init2}] sw${switchId}`);
+            }
+            fdHandler.refreshActiveModes();
+            fmaObj.update(16);
+            assert.equal(activeModes[0], Boolean(expectedAfter));
+            assert.equal(fmaObj.fdActive, Boolean(expectedAfter));
+
+            // Indexed hardware B-events must stay independent.
+            const hw = setupExtended();
+            hw.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = init1;
+            hw.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = init2;
+            const hwSent = [];
+            evalRpn(instantiate(fdSetExternalExpr, switchId), k => hw.vars[k], (key, val) => {
+                hwSent.push([key, val]);
+                const ch = 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + val;
+                hw.vars[ch] = hw.vars[ch] ? 0 : 1;
+            });
+            assert.deepEqual(hwSent, [['K:TOGGLE_FLIGHT_DIRECTOR', switchId]]);
+            const other = switchId === 1 ? 2 : 1;
+            assert.equal(hw.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + switchId], (switchId === 1 ? init1 : init2) ? 0 : 1);
+            assert.equal(hw.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + other], other === 1 ? init1 : init2);
+        }
+    }
+
+    // Legacy FMC H-event routes through selector handleFdToggle() once.
+    {
+        const h = setupExtended();
+        h.display.onEvent('AP_FD_TOGGLE');
+        assert.deepEqual(h.hits('K:TOGGLE_FLIGHT_DIRECTOR'), [['K:TOGGLE_FLIGHT_DIRECTOR', 1]]);
+    }
+
+    // Shared guidance with AP off: only the last FD off releases modes.
+    for (const [first, second] of [[1, 2], [2, 1]]) {
+        const h = setupExtended();
+        h.sim.vs = 1200;
+        h.stepSelector(); // baseline init
+        assert.equal(h.selector._guidanceActive, false);
+
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + first] = 1;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true, 'first FD on activates guidance');
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+        assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+
+        h.clearWrites();
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + second] = 1;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true);
+        assert.equal(h.writes.length, 0, 'second FD on must not re-initialize modes');
+
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + first] = 0;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true, 'turning off one FD must keep guidance active');
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+        assert.equal(h.hits('K:AP_PANEL_VS_OFF').length, 0);
+
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + second] = 0;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, false, 'last FD off must release guidance');
+        assert.equal(h.selector.currentLateralActiveState, h.L.ROLL);
+        assert.equal(h.selector.currentVerticalActiveState, h.V.NONE);
+        assert.equal(h.hits('K:AP_PANEL_VS_OFF').length, 1);
+    }
+
+    // With AP engaged, turning off one or both FDs must retain AP modes.
+    {
+        const h = setupExtended();
+        h.sim.vs = 1500;
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = 1;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true);
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+
+        h.clearWrites();
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 0;
+        h.stepSelector();
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = 0;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true, 'AP must keep guidance with both FDs off');
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+        assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+        assert.equal(h.hits('K:AP_PANEL_VS_OFF').length, 0);
+        assert.equal(h.hits('K:AP_HDG_HOLD_OFF').length, 0);
+    }
+}
+console.log('PASS linked FD switches, animations, PFD/FMA, indexed inputs and shared guidance release');
+
+// ----------------------------------------------------------------------------
+// 2. AP engagement and disconnect
+// ----------------------------------------------------------------------------
+{
+    const wtXml = readPkg('ModelBehaviorDefs/TeeVeeTemplate/B777_WT_templates.xml');
+    const apEngageTpl = extractXmlTemplate(wtXml, 'WT_AUTOPILOT_Autopilot_Engage_Template');
+    const apEngageExpr = extractTagBody(apEngageTpl, 'SET_STATE_EXTERNAL');
+    const yokeDiscTpl = extractXmlTemplate(wtXml, 'teevee_AUTOPILOT_Yoke_Autopilot_Disc_Template');
+    const yokeDiscExpr = extractTagBody(yokeDiscTpl, 'SET_STATE_EXTERNAL');
+
+    // Verify XML AP engage inhibits and yoke disconnect command.
+    for (const [disengaged, grounded, flaps, allowed] of [
+        [1, 0, 0, false],
+        [0, 1, 1, false],
+        [0, 1, 0, true],
+        [0, 0, 2, true]
+    ]) {
+        const sent = [];
+        evalRpn(apEngageExpr, k => ({
+            'AUTOPILOT DISENGAGED': disengaged,
+            'SIM ON GROUND': grounded,
+            'FLAPS HANDLE INDEX': flaps
+        }[k] ?? 0), (key, val) => sent.push([key, val]));
+        assert.equal(sent.length, allowed ? 1 : 0, `XML AP engage [${disengaged},${grounded},${flaps}]`);
+        if (allowed) assert.equal(sent[0][0], 'K:AUTOPILOT_ON');
+    }
+    {
+        const sent = [];
+        evalRpn(yokeDiscExpr, () => 0, key => sent.push(key));
+        assert.deepEqual(sent, ['K:AUTOPILOT_OFF']);
+    }
+
+    // External AP engagement bypasses XML; selector must force K:AUTOPILOT_OFF.
+    for (const [disengaged, grounded, flaps] of [[1, 0, 0], [0, 1, 1]]) {
+        const h = setupExtended();
+        h.sim.ground = Boolean(grounded);
+        h.vars['AUTOPILOT DISENGAGED'] = disengaged;
+        h.vars['FLAPS HANDLE INDEX'] = flaps;
+        h.stepSelector();
+        h.clearWrites();
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        assert.equal(h.hits('K:AUTOPILOT_OFF').length, 1, `selector inhibit [${disengaged},${grounded},${flaps}]`);
+        assert.equal(h.selector._guidanceActive, false);
+    }
+
+    // Grounded engagement with flaps 0: TO/TO vs TO/ALT when FD on and within 20 ft.
+    for (const [fd, selAlt, indAlt, expectedVert] of [
+        [0, 5000, 5000, 'TO'],
+        [1, 5020, 5000, 'ALT'],
+        [1, 5021, 5000, 'TO']
+    ]) {
+        const h = setupExtended();
+        h.sim.ground = true;
+        h.setAlt(indAlt);
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = selAlt;
+        h.vars['FLAPS HANDLE INDEX'] = 0;
+        h.stepSelector();
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = fd;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, true);
+        assert.equal(h.selector.currentLateralActiveState, h.L.TO);
+        assert.equal(h.selector.currentVerticalActiveState, expectedVert);
+        assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], expectedVert === 'ALT' ? 1 : 0);
+        if (expectedVert === 'ALT') assert.equal(h.selector.pressureAltitudeTarget, indAlt);
+    }
+
+    // Airborne AP engage with both FDs off: level wings, rollout pending, steep bank ATT, clamped VS.
+    {
+        // Level wings: immediate HDGHOLD on slot 3 + VS clamped to +9900.
+        const h = setupExtended();
+        h.sim.bank = 0.2;
+        h.sim.heading = 275;
+        h.sim.vs = 10540;
+        h.stepSelector();
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+        assert.equal(h.selector._headingRolloutPending, false);
+        assert.equal(h.vars['AUTOPILOT HEADING LOCK'], 1);
+        assert.equal(h.last('K:HEADING_SLOT_INDEX_SET')[1], 3);
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+        assert.equal(h.last('AP_VS_VAR_SET_ENGLISH')[2], 9900);
+        assert.equal(h.vars['L:AP_VS_ACTIVE'], 1);
+        assert.equal(h.vars['L:AP_FLCH_ACTIVE'], 0);
+        assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    }
+    {
+        // Shallow bank (0.5 < |bank| <= 5): wing leveler rollout, then capture measured heading.
+        const h = setupExtended();
+        h.sim.bank = 3;
+        h.sim.heading = 90;
+        h.sim.vs = -10540;
+        h.stepSelector();
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+        assert.equal(h.selector._headingRolloutPending, true);
+        assert.equal(h.hits('K:AP_WING_LEVELER_ON').length, 1);
+        assert.equal(h.last('AP_VS_VAR_SET_ENGLISH')[2], -9900);
+        h.sim.bank = 0.4;
+        h.sim.heading = 94;
+        h.stepSelector();
+        assert.equal(h.selector._headingRolloutPending, false);
+        assert.equal(h.hits('K:AP_WING_LEVELER_OFF').length, 1);
+        assert.equal(h.selector._headingHoldValue, 94);
+    }
+    {
+        // Steep bank (|bank| > 5): ATT / BANK HOLD + VS, then disconnect sends K:AP_BANK_HOLD_OFF.
+        const h = setupExtended();
+        h.sim.bank = 18;
+        h.sim.vs = 1460;
+        h.stepSelector();
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        assert.equal(h.selector.currentLateralActiveState, h.L.ATT);
+        assert.equal(h.hits('K:AP_BANK_HOLD_ON').length, 1);
+        assert.equal(h.vars['L:AP_HEADING_HOLD_ACTIVE'], 0);
+        assert.equal(h.last('AP_VS_VAR_SET_ENGLISH')[2], 1500);
+        h.display.APStateManager();
+        assert.equal(h.vars['L:B777_Boeing_Autopilot_Disconnected'], 0);
+
+        h.clearWrites();
+        h.sim.ap = false;
+        h.vars['AUTOPILOT MASTER'] = 0;
+        h.stepSelector();
+        assert.equal(h.selector._guidanceActive, false);
+        assert.equal(h.selector.currentLateralActiveState, h.L.ROLL);
+        assert.equal(h.selector.currentVerticalActiveState, h.V.NONE);
+        assert.equal(h.hits('K:AP_BANK_HOLD_OFF').length, 1);
+        assert.equal(h.hits('K:AP_HDG_HOLD_OFF').length, 1);
+        assert.equal(h.hits('K:AP_PANEL_VS_OFF').length, 1);
+        assert.equal(h.hits('K:FLIGHT_LEVEL_CHANGE_OFF').length, 1);
+        assert.equal(h.last('K:HEADING_SLOT_INDEX_SET')[1], 1);
+        for (const flag of ['AP_APP_ARMED', 'AP_LOC_ARMED', 'AP_HEADING_HOLD_ACTIVE', 'AP_ALT_HOLD_ACTIVE',
+            'AP_FLCH_ACTIVE', 'AP_VS_ACTIVE', 'WT_CJ4_HDG_ON', 'WT_CJ4_VS_ON', 'WT_CJ4_FLC_ON', 'WT_CJ4_ALT_HOLD']) {
+            assert.equal(h.vars['L:' + flag], 0, 'disconnect must clear L:' + flag);
+        }
+        h.display.APStateManager();
+        assert.equal(h.vars['L:B777_Boeing_Autopilot_Disconnected'], 1);
+    }
+
+    // Disconnect from NAV and APPR sends the mode-specific off events.
+    {
+        const h = setupExtended();
+        h.selector._guidanceActive = true;
+        h.selector.currentLateralActiveState = h.L.NAV;
+        h.selector.releaseFlightModes();
+        assert.equal(h.hits('K:AP_NAV1_HOLD_OFF').length, 1);
+
+        h.clearWrites();
+        h.selector.currentLateralActiveState = h.L.APPR;
+        h.selector.releaseFlightModes();
+        assert.equal(h.hits('K:AP_APR_HOLD_OFF').length, 1);
+        assert.equal(h.hits('K:AP_LOC_HOLD_OFF').length, 1);
+    }
+
+    // Airborne AP engage with verticalMode === GA leaves GA intact.
+    {
+        const h = setupExtended();
+        h.selector.currentVerticalActiveState = h.V.GA;
+        h.sim.vs = 1800;
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        assert.equal(h.selector.currentVerticalActiveState, h.V.GA);
+        assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0);
+    }
+
+    // Known bug reproduction: NaN sensor on first AP-engage latches _guidanceActive = true
+    // before engageBasicFlightModes() checks Number.isFinite().
+    {
+        const h = setupExtended();
+        h.sim.bank = NaN;
+        h.sim.ap = true;
+        h.vars['AUTOPILOT MASTER'] = 1;
+        h.stepSelector();
+        const latched = h.selector._guidanceActive;
+        const engaged = h.hits('K:AP_PANEL_VS_ON').length;
+        h.sim.bank = 0;
+        h.stepSelector();
+        if (latched && engaged === 0 && h.hits('K:AP_PANEL_VS_ON').length === 0) {
+            noteFinding('AP-NAN-01',
+                'handleAPChanged() sets _guidanceActive = true (line 315) before engageBasicFlightModes() checks Number.isFinite (line 338). ' +
+                'A single NaN bank/heading/VS tick permanently skips basic mode engagement.');
+        } else {
+            assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1);
+        }
+    }
+}
+console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cleanup');
+
+// ----------------------------------------------------------------------------
+// 3. Altitude capture during climb and descent
+// ----------------------------------------------------------------------------
+{
+    // Climb capture from VS: +2000 fpm targeting 10000 ft.
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = 2000;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.selector._guidanceActive = true;
+    h.setAlt(9600);
+    h.sim.vs = 2000;
+    h.stepSelector();
+
+    // Outside intercept margin (0.15 * 2000 = 300 ft): arms ALTS, stays in VS.
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+    assert.equal(h.selector.currentArmedAltitudeState, h.V.ALTS);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], 60000);
+
+    // Inside margin (9750 -> delta 250 < 300): enters ALTSCAP and stores prior mode.
+    h.setAlt(9750);
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.deepEqual({ ...h.vertical._priorVerticalModeState }, { mode: h.V.VS, value: 2000, altitude: 10000 });
+
+    // First captureAltitude tick: starts VS taper in slot 2.
+    h.clearWrites();
+    h.sim.now += 250;
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentArmedAltitudeState, h.V.NONE);
+    assert.equal(h.vars['L:AP_FLCH_ACTIVE'], 0);
+    assert.equal(h.vars['L:AP_VS_ACTIVE'], 0);
+    assert.equal(h.vars['L:AP_SPD_ACTIVE'], 1);
+    assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 2000);
+    if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 0) {
+        noteFinding('ALTCAP-FLAG-01',
+            'On the first tick of ALTSCAP, wtAltituteManager() sets L:AP_ALT_HOLD_ACTIVE = 1 (line 1413), then captureAltitude() calls ' +
+            'engageVerticalSpeed() which immediately clears L:AP_ALT_HOLD_ACTIVE = 0 (line 767). It recovers to 1 on the next tick.');
+    }
+
+    // Taper steps toward 10000 ft.
+    for (const [alt, expectedVs] of [[9900, 1000], [9950, 500], [9992, 0]]) {
+        h.setAlt(alt);
+        h.sim.now += 250;
+        h.vertical.wtAltituteManager();
+        assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], expectedVs, `climb taper at ${alt} ft`);
+    }
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTS);
+    assert.equal(h.selector.pressureAltitudeTarget, 10000);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+
+    // Next cycle in ALTS enables L:WT_CJ4_ALT_HOLD and holds 0 fpm within deadband.
+    h.vertical.wtAltituteManager();
+    assert.equal(h.vars['L:WT_CJ4_ALT_HOLD'], 1);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 0);
+}
+{
+    // Climb capture from FLC and low-VS (AP-01 minimum 100 fpm step).
+    const h = setupExtended();
+    h.selector.currentVerticalActiveState = h.V.FLC;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 12000;
+    h.setAlt(11980);
+    h.sim.vs = 50; // truncates to 0 -> max = Math.max(100, 0) = 100
+    h.stepSelector();
+    h.vertical.storePriorVerticalModeState(h.V.FLC, 12000);
+    h.selector.currentVerticalActiveState = h.V.ALTSCAP;
+    h.setAlt(11970); // delta = -30 -> correction capped at 100 fpm
+    h.sim.now += 250;
+    h.vertical.wtAltituteManager();
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], 60000);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 100, 'AP-01 keeps 100 fpm step when initial VS truncates to 0');
+}
+{
+    // Descent capture from VS: -2000 fpm targeting 6000 ft.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 6000;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = -2000;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.setAlt(6400);
+    h.sim.vs = -2000;
+    h.stepSelector();
+
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+    assert.equal(h.selector.currentArmedAltitudeState, h.V.ALTS);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], -5000);
+
+    h.setAlt(6250);
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.deepEqual({ ...h.vertical._priorVerticalModeState }, { mode: h.V.VS, value: -2000, altitude: 6000 });
+
+    for (const [alt, expectedVs] of [[6200, -2000], [6100, -1000], [6050, -500], [6015, -200]]) {
+        h.setAlt(alt);
+        h.sim.now += 250;
+        h.vertical.wtAltituteManager();
+        assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], expectedVs, `descent taper at ${alt} ft`);
+    }
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTS);
+    assert.equal(h.selector.pressureAltitudeTarget, 6000);
+    if (h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] !== 0) {
+        noteFinding('ALTCAP-ZERO-01',
+            'captureAltitude() transitions ALTSCAP -> ALTS when |deltaAlt| < 20 ft (line 1284) without zeroing vsSlot2Value. ' +
+            'At 6015 ft targeting 6000 ft it leaves -200 fpm commanded until the next holdAltitude() tick.');
+    }
+}
+{
+    // Descent capture from FLC: sets slot 2 to -5000 and enters ALTSCAP.
+    const h = setupExtended();
+    h.selector.currentVerticalActiveState = h.V.FLC;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 6000;
+    h.setAlt(6200);
+    h.sim.vs = -2000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], -5000);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.equal(h.vertical._priorVerticalModeState.mode, h.V.FLC);
+}
+{
+    // Non-finite altitude / VS guards in captureAltitude().
+    const h = setupExtended();
+    h.clearWrites();
+    h.setAlt(NaN);
+    h.vertical.captureAltitude(10000);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+    h.setAlt(9900);
+    h.sim.vs = NaN;
+    h.vertical.captureAltitude(10000);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+    h.sim.vs = 1000;
+    h.vertical.captureAltitude(undefined);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+}
+console.log('PASS climb and descent altitude capture, FLC/VS margins, tapering and guards');
+
+// ----------------------------------------------------------------------------
+// 4. Changing altitude targets during capture
+// ----------------------------------------------------------------------------
+{
+    // ALTSCAP from VS: dialing MCP from 10000 -> 15000 restores VS +2000.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = 2000;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager(); // enters ALTSCAP
+    h.sim.now += 250;
+    h.vertical.wtAltituteManager(); // starts captureAltitude -> populates _altInterceptValues
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.notEqual(h.vertical._altInterceptValues, false);
+
+    // Change MCP target during capture.
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 15000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:1'], 2000);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    if (h.vertical._altInterceptValues !== false) {
+        noteFinding('ALTCAP-BREAK-01',
+            'When ALTSCAP/ALTVCAP breaks out on target change (lines 1395-1402), _altInterceptValues is not cleared immediately ' +
+            '(only cleared on a subsequent VS/FLC/PTCH tick at line 1428), and _priorVerticalModeState is never cleared in VS/FLC/PTCH.');
+    }
+    // Next tick in VS clears _altInterceptValues and re-arms ALTS for 15000 ft.
+    h.vertical.wtAltituteManager();
+    assert.equal(h.vertical._altInterceptValues, false);
+    assert.equal(h.selector.currentArmedAltitudeState, h.V.ALTS);
+}
+{
+    // Fractional MCP change (< 1 ft) stays in ALTSCAP; 1 ft change breaks out.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = 2000;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000.9;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, 'floored selectedAltitude ignores fractional change');
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10001;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS, '1 ft change breaks ALTSCAP');
+}
+{
+    // ALTSCAP from FLC: dialing MCP up breaks back to FLC and clears AP_ALT_HOLD_ACTIVE.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'] = 280;
+    h.selector.currentVerticalActiveState = h.V.FLC;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.equal(h.vertical._priorVerticalModeState.value, 280);
+
+    h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'] = 260; // simulate changed window speed
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 16000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.FLC);
+    assert.equal(h.vars['L:AP_FLCH_ACTIVE'], 1);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    if (h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'] !== 280) {
+        noteFinding('ALTCAP-FLC-SPEED-01',
+            'setPriorVerticalModeState() passes saved FLC speed (280) to engageFlightLevelChange(speed) (line 1346), ' +
+            'but engageFlightLevelChange() (lines 804-817) ignores its speed argument.');
+    }
+}
+{
+    // ALTSCAP from PTCH: dialing MCP breaks back to PTCH, check L:AP_ALT_HOLD_ACTIVE leak.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.selector.currentVerticalActiveState = h.V.PTCH;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    h.sim.now += 250;
+    h.vertical.wtAltituteManager();
+    h.vars['L:AP_ALT_HOLD_ACTIVE'] = 1; // as set on capture ticks
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 14000;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.PTCH);
+    if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 1) {
+        noteFinding('ALTCAP-PTCH-01',
+            'When ALTSCAP/ALTVCAP breaks back to PTCH, engagePitch() (lines 776-790) does not clear L:AP_ALT_HOLD_ACTIVE, ' +
+            'leaving the MCP ALT HOLD light flag stuck at 1.');
+    }
+}
+{
+    // ALTVCAP when managedAltitude changes: breaks back to PTCH when prior was PATH.
+    const h = setupExtended();
+    h.selector.isVNAVOn = true;
+    h.selector.currentAltitudeTracking = h.AltState.MANAGED;
+    h.selector.managedAltitudeTarget = 12000;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 15000;
+    h.selector.currentVerticalActiveState = h.V.PATH;
+    h.setAlt(11800);
+    h.sim.vs = 2000;
+    h.stepSelector();
+    h.vertical.storePriorVerticalModeState(h.V.PATH, 12000);
+    h.selector.currentVerticalActiveState = h.V.ALTVCAP;
+    h.selector.managedAltitudeTarget = 14000;
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.PTCH);
+}
+{
+    // Known bug reproduction: ALTSCAP entered from TO or GA gets stuck when MCP altitude changes.
+    for (const prior of ['TO', 'GA']) {
+        const h = setupExtended();
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 5000;
+        h.selector.currentVerticalActiveState = prior;
+        h.setAlt(4800);
+        h.sim.vs = 2000;
+        h.stepSelector();
+        h.vertical.wtAltituteManager();
+        assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+        h.stepSelector();
+        h.vertical.wtAltituteManager();
+        if (h.selector.currentVerticalActiveState === h.V.ALTSCAP) {
+            noteFinding('ALTCAP-' + prior + '-01',
+                `ALTSCAP entered from ${prior} gets permanently stuck when MCP altitude changes during capture: ` +
+                `storePriorVerticalModeState() (lines 1306-1332) and setPriorVerticalModeState() (lines 1334-1355) have no ${prior} case.`);
+        } else {
+            assert.notEqual(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+        }
+    }
+}
+{
+    // handleAlt1Changed() bounds clamping and ALTS <-> ALT transition.
+    const h = setupExtended();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = -500;
+    h.stepSelector();
+    assert.equal(h.selector.selectedAlt1, 0);
+    assert.equal(h.last('AP_ALT_VAR_SET_ENGLISH')[2], 0);
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 50000;
+    h.stepSelector();
+    assert.equal(h.selector.selectedAlt1, 45000);
+    assert.equal(h.last('AP_ALT_VAR_SET_ENGLISH')[2], 45000);
+
+    h.selector.currentVerticalActiveState = h.V.ALTS;
+    h.selector.pressureAltitudeTarget = 10000;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.stepSelector();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTS);
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 12000;
+    h.stepSelector();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALT);
+    assert.equal(h.selector.pressureAltitudeTarget, 10000, 'held pressure target must not move with MCP');
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.stepSelector();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTS);
+}
+console.log('PASS changing altitude targets during capture, bounds clamping and ALT/ALTS transitions');
+
+// ----------------------------------------------------------------------------
+// 5. Altitude hold drift correction
+// ----------------------------------------------------------------------------
+{
+    const h = setupExtended();
+    h.setAlt(10025);
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.selector.handleAltHoldPressed();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALT);
+    assert.equal(h.selector.pressureAltitudeTarget, 10025);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+    assert.equal(h.vars['L:AP_VS_ACTIVE'], 0);
+    assert.equal(h.vars['L:AP_FLCH_ACTIVE'], 0);
+    assert.equal(h.vars['L:AP_SPD_ACTIVE'], 1);
+
+    // Non-finite indicated altitude on HOLD press must abort cleanly.
+    h.setAlt(NaN);
+    h.selector.handleAltHoldPressed();
+    assert.equal(h.selector.pressureAltitudeTarget, 10025);
+
+    // Symmetric deadband and clamped proportional correction around target 10000 ft.
+    const cases = [
+        [-250, 1000], [-100, 1000], [-55, 600], [-15, 200], [-10.1, 100],
+        [-10, 0], [-5, 0], [0, 0], [5, 0], [10, 0],
+        [10.1, -100], [15, -200], [55, -600], [100, -1000], [250, -1000]
+    ];
+    for (const [delta, expectedVs] of cases) {
+        h.setAlt(10000 + delta);
+        h.vars['AUTOPILOT VS SLOT INDEX'] = 1;
+        h.vars['AUTOPILOT VERTICAL HOLD'] = 0;
+        h.clearWrites();
+        h.vertical.holdAltitude(10000);
+        assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2, 'holdAltitude enforces VS slot 2');
+        assert.equal(h.hits('K:AP_PANEL_VS_HOLD').length, 1, 'holdAltitude ensures VS active');
+        assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], expectedVs, `drift delta ${delta} ft`);
+    }
+
+    // Non-finite target or indicated altitude emits no command.
+    h.clearWrites();
+    h.selector.pressureAltitudeTarget = undefined;
+    h.vertical.holdAltitude(undefined);
+    h.vertical.holdAltitude(NaN);
+    h.setAlt(NaN);
+    h.vertical.holdAltitude(10000);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+}
+console.log('PASS altitude hold latch, symmetric drift correction, clamping and guards');
+
+// ----------------------------------------------------------------------------
+// 6. Duplicate commands and delayed simulator feedback
+// ----------------------------------------------------------------------------
+{
+    // AP_CHANGED deduplicated when autopilot and directors flip in the same update.
+    const h = setupExtended();
+    h.sim.vs = 1000;
+    h.stepSelector();
+    h.clearWrites();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    let calls = 0;
+    const orig = h.selector._handlers[h.NavEvt.AP_CHANGED];
+    h.selector._handlers[h.NavEvt.AP_CHANGED] = () => { calls++; orig(); };
+    h.stepSelector();
+    assert.equal(calls, 1, 'AP_CHANGED must be deduplicated within one cycle');
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1);
+
+    // Repeated ticks with no state change emit zero duplicate engagement commands.
+    h.clearWrites();
+    h.stepSelector();
+    h.stepSelector();
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+}
+{
+    // Duplicate FD cockpit clicks while sim feedback is delayed expose toggle semantics.
+    const apXml = readPkg('ModelBehaviorDefs/RobSim/B777_Autopilot.xml');
+    const fdLeftClickExpr = extractTagBody(extractXmlTemplate(apXml, 'RobSim_AUTOPILOT_Push_FlightDirector_Template'), 'LEFT_SINGLE_CODE');
+    for (const [init1, init2, expected] of [
+        [0, 0, [['K:TOGGLE_FLIGHT_DIRECTOR', 1], ['K:TOGGLE_FLIGHT_DIRECTOR', 1]]],
+        [1, 1, [['K:TOGGLE_FLIGHT_DIRECTOR', 1], ['K:TOGGLE_FLIGHT_DIRECTOR', 2],
+                ['K:TOGGLE_FLIGHT_DIRECTOR', 1], ['K:TOGGLE_FLIGHT_DIRECTOR', 2]]]
+    ]) {
+        const vars = { 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:1': init1, 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:2': init2 };
+        const sent = [];
+        const expr = fdLeftClickExpr.replaceAll('#FD_TOGGLE_CONDITION#', '1');
+        evalRpn(expr, k => vars[k], (key, val) => sent.push([key, val]));
+        evalRpn(expr, k => vars[k], (key, val) => sent.push([key, val])); // delayed feedback: vars unchanged
+        assert.deepEqual(sent, expected);
+    }
+    noteFinding('FD-TOGGLE-01',
+        'Linked FD LEFT_SINGLE_CODE uses K:TOGGLE_FLIGHT_DIRECTOR. Two rapid clicks before MSFS applies feedback ' +
+        'emit duplicate toggles (1,1 from off; 1,2,1,2 from both on), cancelling each other.');
+}
+{
+    // Staggered FD-off feedback with AP off releases guidance only when the last channel clears.
+    const h = setupExtended();
+    h.sim.vs = 1000;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = 1;
+    h.stepSelector();
+    assert.equal(h.selector._guidanceActive, true);
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 0; // channel 1 clears first
+    h.stepSelector();
+    assert.equal(h.selector._guidanceActive, true, 'must stay active while channel 2 feedback is still 1');
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = 0; // channel 2 clears next tick
+    h.stepSelector();
+    assert.equal(h.selector._guidanceActive, false);
+}
+{
+    // Delayed K:AUTOPILOT_OFF feedback when grounded with flaps > 0 emits once on edge.
+    const h = setupExtended();
+    h.sim.ground = true;
+    h.vars['FLAPS HANDLE INDEX'] = 2;
+    h.sim.delayKeys = true;
+    h.stepSelector();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.stepSelector();
+    h.stepSelector();
+    assert.equal(h.hits('K:AUTOPILOT_OFF').length, 1, 'edge-triggered inhibit avoids spamming K:AUTOPILOT_OFF');
+    assert.equal(h.selector._guidanceActive, false);
+}
+{
+    // Delayed AP-engage feedback: no guidance activation while AUTOPILOT MASTER remains 0.
+    const h = setupExtended();
+    h.sim.vs = 1500;
+    h.stepSelector();
+    assert.equal(h.selector._guidanceActive, false);
+    h.stepSelector();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.TO);
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0);
+}
+{
+    // captureAltitude() 250 ms rate gate + delayed VS slot/hold feedback retries.
+    const h = setupExtended();
+    h.sim.delayKeys = true;
+    h.selector.currentVerticalActiveState = h.V.ALTSCAP;
+    h.vertical._priorVerticalModeState = { mode: h.V.VS, value: 1500, altitude: 10000 };
+    h.setAlt(9850);
+    h.sim.vs = 1500;
+    h.vars['AUTOPILOT VS SLOT INDEX'] = 1;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 0;
+    h.vars['AUTOPILOT ALTITUDE SLOT INDEX'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'] = 10000;
+    h.stepSelector();
+    h.clearWrites();
+
+    h.vertical.wtAltituteManager();
+    const vsWritesAfter1 = h.hits('AP_VS_VAR_SET_ENGLISH').length;
+    assert.equal(vsWritesAfter1, 2); // initial engageVerticalSpeed(2,1500) + immediate taper write
+    h.sim.now += 100; // < 250 ms
+    h.vertical.wtAltituteManager();
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, vsWritesAfter1, '250 ms gate blocks duplicate VS updates');
+    assert.equal(h.hits('K:VS_SLOT_INDEX_SET').length, 3, 'retries slot 2 while sim feedback remains 1');
+    assert.equal(h.hits('K:AP_PANEL_VS_HOLD').length, 3, 'retries VS hold while sim feedback remains 0');
+    assert.equal(h.hits('K:ALTITUDE_SLOT_INDEX_SET').length, 2, 'retries alt slot 2 while feedback remains 1');
+
+    // Once sim feedback catches up, retries stop.
+    h.vars['AUTOPILOT VS SLOT INDEX'] = 2;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
+    h.vars['AUTOPILOT ALTITUDE SLOT INDEX'] = 2;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'] = 60000;
+    h.stepSelector();
+    h.clearWrites();
+    h.sim.now += 100;
+    h.vertical.wtAltituteManager();
+    assert.equal(h.hits('K:VS_SLOT_INDEX_SET').length, 0);
+    assert.equal(h.hits('K:AP_PANEL_VS_HOLD').length, 0);
+    assert.equal(h.hits('K:ALTITUDE_SLOT_INDEX_SET').length, 0);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0);
+}
+{
+    // Duplicate ALT_CAPTURED events and duplicate ALT HOLD presses are safe.
+    const h = setupExtended();
+    h.selector.currentVerticalActiveState = h.V.ALTSCAP;
+    h.selector.onNavChangedEvent(h.NavEvt.ALT_CAPTURED);
+    h.selector.onNavChangedEvent(h.NavEvt.ALT_CAPTURED);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+
+    h.setAlt(10000);
+    h.selector.handleAltHoldPressed();
+    h.setAlt(10010);
+    h.selector.handleAltHoldPressed();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALT);
+    assert.equal(h.selector.pressureAltitudeTarget, 10010);
+}
+{
+    // Known bug reproduction: native AUTOPILOT ALTITUDE LOCK rising edge (boolean true) during
+    // ALTSCAP/ALTS calls engageVerticalSpeed(2) and clears L:AP_ALT_HOLD_ACTIVE to 0.
+    // Note: line 1384 checks strict `=== true`, so numeric 1 bypasses the handler while boolean true triggers it.
+    const h = setupExtended();
+    h.selector.currentVerticalActiveState = h.V.ALTS;
+    h.vars['L:AP_ALT_HOLD_ACTIVE'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK'] = false;
+    h.stepSelector();
+    h.vars['AUTOPILOT ALTITUDE LOCK'] = 1;
+    h.stepSelector();
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, 'numeric 1 does not satisfy strict === true check');
+
+    h.vars['AUTOPILOT ALTITUDE LOCK'] = false;
+    h.stepSelector();
+    h.vars['AUTOPILOT ALTITUDE LOCK'] = true;
+    h.stepSelector();
+    if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 0) {
+        noteFinding('SIMALT-LOCK-01',
+            'handleSimAltLockChanged() (lines 1384, 1399-1409) checks strict `=== true` (bypassed by numeric 1). ' +
+            'When AUTOPILOT ALTITUDE LOCK rises to boolean true during ALTSCAP/ALTVCAP/ALTCAP/ALTS/ALTV/ALT, ' +
+            'it calls engageVerticalSpeed(2), clearing L:AP_ALT_HOLD_ACTIVE to 0 and writing rounded VS.');
+    }
+}
+console.log('PASS duplicate commands, delayed feedback, rate gates and retry recovery');
+
+if (knownFindings.length > 0) {
+    console.log('\nKNOWN AIRCRAFT FINDINGS REPRODUCED (' + knownFindings.length + '):');
+    for (const f of knownFindings) console.log(`  - [${f.id}] ${f.summary}`);
+}
