@@ -112,10 +112,6 @@ class Boeing_FMC extends FMCMainDisplay {
             this._navModeSelector.onNavChangedEvent('HDG_HOLD_PRESSED');
         }
         else if (_event.indexOf("AP_HEADING_SEL") != -1) {
-            if (this._isHeadingHoldActive === true) {
-                SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
-                this._isHeadingHoldActive = false;
-            }
             this._navModeSelector.onNavChangedEvent('HDG_PRESSED');
         }
         else if (_event.indexOf("AP_LOC_ARM") != -1) {
@@ -325,7 +321,7 @@ class Boeing_FMC extends FMCMainDisplay {
         }
     }
     getIsHeadingHoldActive() {
-        return this._isHeadingHoldActive;
+        return !!this._navModeSelector && this._navModeSelector.currentLateralActiveState === LateralNavModeState.HDGHOLD;
     }
     toggleHeadingHold() {
         if (this.getIsHeadingHoldActive()) {
@@ -342,18 +338,10 @@ class Boeing_FMC extends FMCMainDisplay {
         }
     }
     activateHeadingHold() {
-        this._isHeadingHoldActive = true;
-        if (!SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "Boolean")) {
-            SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "Number", 1);
-        }
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-        this._headingHoldValue = Simplane.getHeadingMagnetic();
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-        Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
+        if (this._navModeSelector) this._navModeSelector.onNavChangedEvent('HDG_HOLD_PRESSED');
     }
     deactivateHeadingHold() {
-        this._isHeadingHoldActive = false;
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
+        if (this.getIsHeadingHoldActive()) this._navModeSelector.onNavChangedEvent('HDG_PRESSED');
     }
     activateAltitudeSel() {
         let displayedAltitude = Simplane.getAutoPilotDisplayedAltitudeLockValue();

@@ -156,7 +156,7 @@
   initialize() {
     if (Simplane.getAutoPilotActive()) return;
     if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 1) {
-      SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+      SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
     }
 
     if (SimVar.GetSimVarValue("AUTOPILOT NAV1 LOCK", "number") == 1) {
@@ -420,8 +420,7 @@
           SimVar.SetSimVarValue("L:WT_CJ4_NAV_ON", "number", 1);
           SimVar.SetSimVarValue("L:AP_LNAV_ACTIVE", "number", 1);
           SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 0);
-          this.changeToCorrectLNavForMode(false, false);
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+          this.changeToCorrectLNavForMode(true, false);
           break;
       }
       this.currentLateralArmedState = LateralNavModeState.NONE;
@@ -437,7 +436,7 @@
     if (this.currentLateralArmedState === LateralNavModeState.APPR) {
       SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 2);
       if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 0) {
-        SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+        SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
       }
 
       this.currentLateralArmedState = LateralNavModeState.NONE;
@@ -957,7 +956,7 @@
 
         //SET LATERAL
         SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 2);
-        SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+        SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
         this.currentLateralActiveState = LateralNavModeState.TO;
       } else {
         if (this.isVNAVOn) {
@@ -978,7 +977,7 @@
 
         //SET LATERAL
         if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") != 1) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+          SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
         }
         SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 2);
         Coherent.call("HEADING_BUG_SET", 2, SimVar.GetSimVarValue('PLANE HEADING DEGREES MAGNETIC', 'Degrees'));
@@ -997,7 +996,7 @@
           SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 0);
         }
         if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 1) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
+          SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
           SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
         }
         this.currentLateralActiveState = LateralNavModeState.ROLL;
@@ -1087,110 +1086,40 @@
    * Handles when the HDG button is pressed.
    */
   handleHDGPressed() {
-    if (this.currentVerticalActiveState === VerticalNavModeState.GS) {
-      return;
+    if (!this.canSelectHeading()) return;
+    this.currentLateralActiveState = LateralNavModeState.HDG;
+    this.cancelLnavForHeading();
+    SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
+    SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
+    this.selectHeadingSlot(1);
+  }
+
+  canSelectHeading() {
+    if (this.currentVerticalActiveState === VerticalNavModeState.GS) return false;
+    if (this.currentLateralActiveState === LateralNavModeState.APPR) {
+      if (this.approachMode === WT_ApproachType.ILS) return false;
+      this.cancelApproachMode(false);
     }
-    switch (this.currentLateralActiveState) {
-      case LateralNavModeState.ATT:
-      case LateralNavModeState.ROLL:
-      case LateralNavModeState.NAV:
-      case LateralNavModeState.HDG:
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-        if (!SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number")) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
-        }
-        this.currentLateralActiveState = LateralNavModeState.HDG;
-        break;
-      case LateralNavModeState.LNAV:
-      case LateralNavModeState.HDGHOLD:
-      case LateralNavModeState.TO:
-      case LateralNavModeState.GA:
-        if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 0) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
-        }
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-        this.currentLateralActiveState = LateralNavModeState.HDG;
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
-        break;
-      case LateralNavModeState.APPR:
-        if (this.approachMode !== WT_ApproachType.ILS) {
-          this.cancelApproachMode(false);
-          SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-          SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-          SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
-  
-          if (this.approachMode === WT_ApproachType.ILS || this.approachMode === WT_ApproachType.NONE) {
-            SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
-          }
-  
-          this.currentLateralActiveState = LateralNavModeState.HDG;
-        }
-        break;
-    }
-    if (this.currentLateralActiveState === LateralNavModeState.HDG) {
-      this.cancelLnavForHeading();
+    return true;
+  }
+
+  selectHeadingSlot(slot) {
+    SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", slot);
+    if (!SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "bool")) {
+      SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
     }
   }
+
   handleHDGHOLDPressed() {
-    if (this.currentVerticalActiveState === VerticalNavModeState.GS) {
-      return;
-    }
-    this._headingHoldValue = Simplane.getHeadingMagnetic();
-    switch (this.currentLateralActiveState) {
-      case LateralNavModeState.ROLL:
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-        Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-        this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-        break;
-      case LateralNavModeState.NAV:
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-        Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-        this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-        break;
-      case LateralNavModeState.ATT:
-      case LateralNavModeState.LNAV:
-      case LateralNavModeState.TO:
-      case LateralNavModeState.GA:
-        if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 0) {
-          SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
-        }
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-        Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-        this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-        break;
-      case LateralNavModeState.HDGHOLD:
-      case LateralNavModeState.HDG:
-        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-        SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-        Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
-        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-        this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-        break;
-      case LateralNavModeState.APPR:
-        if (this.approachMode !== WT_ApproachType.ILS) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
-          this.cancelApproachMode(false);
-          SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
-          SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
-          SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 3);
-          Coherent.call("HEADING_BUG_SET", 3, this._headingHoldValue);
-          SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
-          this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
-        }
-        break;
-    }
-    if (this.currentLateralActiveState === LateralNavModeState.HDGHOLD) {
-      this.cancelLnavForHeading();
-    }
+    const heading = Simplane.getHeadingMagnetic();
+    if (!Number.isFinite(heading) || !this.canSelectHeading()) return;
+    this.currentLateralActiveState = LateralNavModeState.HDGHOLD;
+    this.cancelLnavForHeading();
+    SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 1);
+    SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 1);
+    this._headingHoldValue = heading;
+    Coherent.call("HEADING_BUG_SET", 3, heading);
+    this.selectHeadingSlot(3);
   }
 
   /**
@@ -1263,7 +1192,7 @@
       if (!arm) {
         SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 2);
         if (activateHeadingHold) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
+          SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
         }
         this.currentLateralActiveState = LateralNavModeState.LNAV;
       } else {
@@ -1355,7 +1284,7 @@
       }
 
       if (cancelHeadingHold) {
-        SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
+        SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
       }
     }
   }
@@ -1373,10 +1302,7 @@
         SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
       }
       if (this.currentLateralActiveState === LateralNavModeState.TO || this.currentLateralActiveState === LateralNavModeState.GA) {
-        if (SimVar.GetSimVarValue("AUTOPILOT HEADING LOCK", "number") == 0) {
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 1);
-          SimVar.SetSimVarValue("K:AP_PANEL_HEADING_HOLD", "number", 0);
-        }
+        SimVar.SetSimVarValue("K:AP_HDG_HOLD_OFF", "number", 0);
         SimVar.SetSimVarValue("L:WT_CJ4_NAV_ON", "number", 0);
         SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 0);
         SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
@@ -1471,26 +1397,17 @@
    * Handles when autopilot heading lock changes.
    */
   handleHeadingLockChanged() {
-    const isLocked = this._inputDataStates.hdg_lock.state;
-    if (!isLocked) {
-      switch (this.currentLateralActiveState) {
-        case LateralNavModeState.APPR:
-          if (this.approachMode === WT_ApproachType.RNAV || this.approachMode === WT_ApproachType.VISUAL) {
-            SimVar.SetSimVarValue('K:AP_PANEL_HEADING_HOLD', 'number', 1);
-          }
-          break;
-        case LateralNavModeState.LNAV:
-          if (SimVar.GetSimVarValue("AUTOPILOT APPROACH ARM", "bool") !== 1 && SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ARM", "bool") !== 1) {
-            SimVar.SetSimVarValue('K:AP_PANEL_HEADING_HOLD', 'number', 1);
-          }
-          break;
-        case LateralNavModeState.HDG:
-          if (SimVar.GetSimVarValue("AUTOPILOT APPROACH ARM", "bool") !== 1 && SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ARM", "bool") !== 1) {
-            SimVar.SetSimVarValue('K:AP_PANEL_HEADING_HOLD', 'number', 1);
-          }
-          break;
-      }
-    }
+    if (this._inputDataStates.hdg_lock.state ||
+        (!this._inputDataStates.autopilot.state && !this._inputDataStates.directors.state)) return;
+    const mode = this.currentLateralActiveState;
+    const approach = mode === LateralNavModeState.APPR &&
+      (this.approachMode === WT_ApproachType.RNAV || this.approachMode === WT_ApproachType.VISUAL);
+    if (mode !== LateralNavModeState.HDG && mode !== LateralNavModeState.HDGHOLD &&
+        mode !== LateralNavModeState.LNAV && !approach) return;
+    if (SimVar.GetSimVarValue("AUTOPILOT APPROACH ARM", "bool") ||
+        SimVar.GetSimVarValue("AUTOPILOT APPROACH HOLD", "bool") ||
+        SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ARM", "bool")) return;
+    SimVar.SetSimVarValue("K:AP_HDG_HOLD_ON", "number", 1);
   }
 
   /**
