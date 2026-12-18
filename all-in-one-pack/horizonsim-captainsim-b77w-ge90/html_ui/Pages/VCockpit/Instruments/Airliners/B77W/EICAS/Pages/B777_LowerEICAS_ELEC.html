@@ -68,6 +68,31 @@
             </g>
         </g>
 
+        <!-- HS-DISP: tie bus, bus tie breakers, external power, transfer and DC buses -->
+        <g id="Distribution">
+            <line id="tieBus" class="Bus" x1="85" y1="150" x2="540" y2="150"/>
+            <line id="leftTieDrop" class="Bus" x1="85" y1="150" x2="85" y2="220"/>
+            <line id="rightTieDrop" class="Bus" x1="540" y1="150" x2="540" y2="220"/>
+            <line id="apuToTie" class="Bus" x1="295" y1="41" x2="295" y2="150"/>
+            <line id="priExtToTie" class="Bus" x1="200" y1="105" x2="200" y2="150"/>
+            <line id="secExtToTie" class="Bus" x1="400" y1="105" x2="400" y2="150"/>
+            <rect id="leftBTB" class="Breaker" x="140" y="140" width="20" height="20"/>
+            <rect id="rightBTB" class="Breaker" x="465" y="140" width="20" height="20"/>
+            <text class="Lbl" x="150" y="182" text-anchor="middle">BUS TIE</text>
+            <text class="Lbl" x="475" y="182" text-anchor="middle">BUS TIE</text>
+            <rect id="priExt" class="Src" x="175" y="70" width="50" height="35"/>
+            <text class="Lbl" x="200" y="62" text-anchor="middle">PRI EXT</text>
+            <rect id="secExt" class="Src" x="375" y="70" width="50" height="35"/>
+            <text class="Lbl" x="400" y="62" text-anchor="middle">SEC EXT</text>
+            <text id="leftXfr" class="BusName" x="200" y="240" text-anchor="middle">L XFR</text>
+            <text id="rightXfr" class="BusName" x="400" y="240" text-anchor="middle">R XFR</text>
+            <text id="leftDc" class="BusName" x="200" y="290" text-anchor="middle">L DC</text>
+            <text id="hotBatt" class="BusName" x="300" y="290" text-anchor="middle">HOT BATT</text>
+            <text id="rightDc" class="BusName" x="400" y="290" text-anchor="middle">R DC</text>
+            <text id="captFlt" class="BusName" x="230" y="320" text-anchor="middle">CAPT FLT</text>
+            <text id="foFlt" class="BusName" x="370" y="320" text-anchor="middle">F/O FLT</text>
+        </g>
+
         <g id="Values">
             <text id="mainBattVolts" x="109" y="501"></text>
             <text id="mainBattAmps" x="109" y="523"></text>

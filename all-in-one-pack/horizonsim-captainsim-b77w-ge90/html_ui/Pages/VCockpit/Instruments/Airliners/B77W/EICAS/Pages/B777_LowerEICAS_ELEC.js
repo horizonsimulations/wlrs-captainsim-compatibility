@@ -26,6 +26,7 @@ var B777_LowerEICAS_ELEC;
 			this.updateBattInfo();
 			this.updateGen();
 			this.updateDrive();
+			this.updateDistribution();
 
 		}
 
@@ -66,6 +67,48 @@ var B777_LowerEICAS_ELEC;
 			this.querySelector(line).style.stroke = online && powered ? "lime" : "white";
 		}
 
+		// HS-DISP: tie bus, bus tie breakers (auto mode, closed whenever the tie bus is energised),
+		// external power, transfer and DC bus status. Bus names are green when powered, amber when not.
+		cls(id, name, on) {
+			const e = this.querySelector("#" + id);
+			if (e)
+				e.classList.toggle(name, on);
+		}
+		updateDistribution() {
+			const v = (n) => SimVar.GetSimVarValue(n, "volts");
+			const apuGen = SimVar.GetSimVarValue("APU GENERATOR SWITCH:1", "Bool") && SimVar.GetSimVarValue("APU GENERATOR ACTIVE:1", "Bool");
+			const extAvail = SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE:1", "Bool");
+			const extOn = SimVar.GetSimVarValue("EXTERNAL POWER ON:1", "Bool");
+			const lGen = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:1", "Bool") && SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:1", "Bool");
+			const rGen = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:2", "Bool") && SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:2", "Bool");
+			const lMain = v("ELECTRICAL MAIN BUS VOLTAGE:4") >= 26;
+			const rMain = v("ELECTRICAL MAIN BUS VOLTAGE:5") >= 26;
+			// Tie bus is fed by APU gen or external power, or by one engine gen feeding the other side.
+			const tieFed = apuGen || extOn || (lGen !== rGen && (lGen || rGen));
+			const lBtb = tieFed && (lMain || !lGen);
+			const rBtb = tieFed && (rMain || !rGen);
+			this.cls("tieBus", "On", tieFed);
+			this.cls("apuToTie", "On", apuGen);
+			this.cls("priExtToTie", "On", extOn);
+			this.cls("secExtToTie", "On", false);
+			this.cls("leftTieDrop", "On", lBtb);
+			this.cls("rightTieDrop", "On", rBtb);
+			this.cls("leftBTB", "On", lBtb);
+			this.cls("rightBTB", "On", rBtb);
+			this.cls("priExt", "On", extOn);
+			this.cls("priExt", "Avail", extAvail && !extOn);
+			this.cls("secExt", "Avail", extAvail);
+			const battOk = v("ELECTRICAL BATTERY VOLTAGE:1") >= 20;
+			const anyAc = lMain || rMain;
+			const set = (id, on) => { this.cls(id, "On", on); this.cls(id, "Off", !on); };
+			set("leftXfr", anyAc);
+			set("rightXfr", anyAc);
+			set("leftDc", anyAc);
+			set("rightDc", anyAc);
+			set("hotBatt", battOk);
+			set("captFlt", anyAc || battOk);
+			set("foFlt", anyAc || battOk);
+		}
 		updateDrive() {
 			//Drive btn is inop, so just watch the engine RPM to determine. Follows the panel.cfg
 			if (SimVar.GetSimVarValue("TURB ENG N2:1", "Percent") < 70) {

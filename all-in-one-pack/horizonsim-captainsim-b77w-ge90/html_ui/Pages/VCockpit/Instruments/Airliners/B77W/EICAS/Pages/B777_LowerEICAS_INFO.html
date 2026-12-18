@@ -2,15 +2,65 @@
 
 <script type="text/html" id="B777LowerEICASINFOTemplate">
     <svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" style="background:black;">
-        <text x="250" y="50">AUTOPILOT DEBUG</text>
-        <text x="50" y="100" id="debug1"></text>
-        <text x="50" y="130" id="debug2"></text>
-        <text x="50" y="160" id="debug3"></text>
-        <text x="50" y="190" id="debug4"></text>
-        <text x="50" y="220" id="debug5"></text>
-        <text x="50" y="250" id="debug6"></text>
-        <text x="50" y="280" id="debug7"></text>
-        <text x="50" y="310" id="debug8"></text>
+        <!-- HS-DISP: maintenance data page. Set L:B777_INFO_DEBUG = 1 to show the old autopilot debug readout instead. -->
+        <g id="MaintPage">
+            <text class="Title" x="300" y="35" text-anchor="middle">MAINT</text>
+
+            <text class="Head" x="40" y="75">ENGINES</text>
+            <text class="Label" x="330" y="75" text-anchor="middle">L</text>
+            <text class="Label" x="480" y="75" text-anchor="middle">R</text>
+            <text class="Label" x="40" y="105">EGT C</text>
+            <text id="EGT_1" class="Value" x="330" y="105" text-anchor="middle">--</text>
+            <text id="EGT_2" class="Value" x="480" y="105" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="132">N2 %</text>
+            <text id="N2_1" class="Value" x="330" y="132" text-anchor="middle">--</text>
+            <text id="N2_2" class="Value" x="480" y="132" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="159">OIL PRESS PSI</text>
+            <text id="OILP_1" class="Value" x="330" y="159" text-anchor="middle">--</text>
+            <text id="OILP_2" class="Value" x="480" y="159" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="186">OIL TEMP C</text>
+            <text id="OILT_1" class="Value" x="330" y="186" text-anchor="middle">--</text>
+            <text id="OILT_2" class="Value" x="480" y="186" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="213">VIB</text>
+            <text id="VIB_1" class="Value" x="330" y="213" text-anchor="middle">--</text>
+            <text id="VIB_2" class="Value" x="480" y="213" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="240">RUN TIME HRS</text>
+            <text id="HRS_1" class="Value" x="330" y="240" text-anchor="middle">--</text>
+            <text id="HRS_2" class="Value" x="480" y="240" text-anchor="middle">--</text>
+
+            <text class="Head" x="40" y="290">HYDRAULICS PSI</text>
+            <text class="Label" x="300" y="290" text-anchor="middle">L</text>
+            <text class="Label" x="400" y="290" text-anchor="middle">C</text>
+            <text class="Label" x="500" y="290" text-anchor="middle">R</text>
+            <text id="HYD_1" class="Value" x="300" y="317" text-anchor="middle">--</text>
+            <text id="HYD_2" class="Value" x="400" y="317" text-anchor="middle">--</text>
+            <text id="HYD_3" class="Value" x="500" y="317" text-anchor="middle">--</text>
+
+            <text class="Head" x="40" y="367">APU</text>
+            <text class="Label" x="40" y="394">RPM %</text>
+            <text id="APU_RPM" class="Value" x="330" y="394" text-anchor="middle">--</text>
+
+            <text class="Head" x="40" y="444">ELECTRICAL</text>
+            <text class="Label" x="40" y="471">MAIN BATT V</text>
+            <text id="BATT_1" class="Value" x="330" y="471" text-anchor="middle">--</text>
+            <text class="Label" x="40" y="498">APU BATT V</text>
+            <text id="BATT_2" class="Value" x="330" y="498" text-anchor="middle">--</text>
+
+            <text class="Head" x="40" y="548">ADIRU</text>
+            <text id="ADIRU" class="Value" x="330" y="548" text-anchor="middle">--</text>
+        </g>
+
+        <g id="DebugPage" style="display:none">
+            <text x="250" y="50">AUTOPILOT DEBUG</text>
+            <text x="50" y="100" id="debug1"></text>
+            <text x="50" y="130" id="debug2"></text>
+            <text x="50" y="160" id="debug3"></text>
+            <text x="50" y="190" id="debug4"></text>
+            <text x="50" y="220" id="debug5"></text>
+            <text x="50" y="250" id="debug6"></text>
+            <text x="50" y="280" id="debug7"></text>
+            <text x="50" y="310" id="debug8"></text>
+        </g>
     </svg>
 </script>
 

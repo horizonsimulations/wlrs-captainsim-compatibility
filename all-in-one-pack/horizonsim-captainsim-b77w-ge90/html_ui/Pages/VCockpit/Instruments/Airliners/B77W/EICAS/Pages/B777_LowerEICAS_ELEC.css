@@ -61,3 +61,15 @@ b777-lower-eicas-elec #Values text{
   font-size: 19px;
   fill: var(--eicasWhite);
 }
+/* HS-DISP: distribution elements */
+b777-lower-eicas-elec #Distribution .Bus { stroke: white; stroke-width: 4px; }
+b777-lower-eicas-elec #Distribution .Bus.On { stroke: lime; }
+b777-lower-eicas-elec #Distribution .Breaker,
+b777-lower-eicas-elec #Distribution .Src { fill: black; stroke: white; stroke-width: 3px; }
+b777-lower-eicas-elec #Distribution .Breaker.On,
+b777-lower-eicas-elec #Distribution .Src.On { stroke: lime; }
+b777-lower-eicas-elec #Distribution .Src.Avail { stroke: var(--eicasBlu); }
+b777-lower-eicas-elec #Distribution text.Lbl { fill: var(--eicasBlu); font-size: 15px; }
+b777-lower-eicas-elec #Distribution text.BusName { fill: white; font-size: 16px; }
+b777-lower-eicas-elec #Distribution text.BusName.On { fill: lime; }
+b777-lower-eicas-elec #Distribution text.BusName.Off { fill: #FFB000; }

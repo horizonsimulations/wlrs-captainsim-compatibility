@@ -29,3 +29,9 @@ b777-lower-eicas-info svg {
 b777-lower-eicas-info text {
   fill: cyan;
   font-size: 17px; }
+/* HS-DISP: maintenance page styles */
+b777-lower-eicas-info #MaintPage text { fill: white; font-size: 19px; }
+b777-lower-eicas-info #MaintPage text.Title { font-size: 22px; }
+b777-lower-eicas-info #MaintPage text.Head { fill: white; font-size: 18px; text-decoration: underline; }
+b777-lower-eicas-info #MaintPage text.Label { fill: var(--eicasBlue); font-size: 16px; }
+b777-lower-eicas-info #MaintPage text.Amber { fill: #FFB000; }
