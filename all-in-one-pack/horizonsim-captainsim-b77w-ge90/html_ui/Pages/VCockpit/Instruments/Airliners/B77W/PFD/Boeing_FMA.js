@@ -253,6 +253,9 @@ var Boeing_FMA;
                         return 7;
                     }
             }
+            else if (this.lateralMode == "ATT") {
+                return 11;
+            }
             else if (this.lateralMode == "HDGHOLD") {
                 return 2;
             }

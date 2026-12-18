@@ -442,8 +442,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/B777RSNavModeSelector.js",
-      "size": 72978,
-      "date": 134420815021739745
+      "size": 75715,
+      "date": 134420821183744231
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/HoldsDirector.js",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/Boeing_FMA.js",
-      "size": 19780,
-      "date": 133672740263240665
+      "size": 19874,
+      "date": 134420820857652681
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/GPWS_Indicator.js",
@@ -1712,8 +1712,8 @@
     },
     {
       "path": "ModelBehaviorDefs/TeeVeeTemplate/B777_WT_templates.xml",
-      "size": 65052,
-      "date": 134420430874433358
+      "size": 65124,
+      "date": 134420820857652681
     },
     {
       "path": "ModelBehaviorDefs/TeeVeeTemplate/index.xml",
