@@ -35,18 +35,20 @@ class FMC_Payload {
         }
        
         //all weight are stored in tons, convert to lbs on display only
-        const maxCargo = 43900  //kgs calibrate later
+        const maxCargo = B77W_CARGO_CAPACITY;  //kgs calibrate later
         SimVar.SetSimVarValue("L:B777_MAX_CARGO", "Number", maxCargo);
 
         const requestCargo = SimVar.GetSimVarValue("L:B777_CARGO_REQUEST", "KG");
-        const requestCargoText = requestCargo === 0 ? "□□□□□□" : `${(kgToUser(requestCargo)).toFixed(0)}{small}${storedUnits}`;
+        const requestCargoText = requestCargo === 0 ? "□□□□□□" : `${(payloadKgToUser(requestCargo)).toFixed(0)}{small}${storedUnits}`;
         
-        const currentTotalCrago =  kgToUser(getTotalCargo());
-        const currentTotalPayload = kgToUser(getTotalPayload());
-        const currentZFW = kgToUser(getZfw());
+        const cargoKg = getTotalCargo();
+        const payloadKg = getTotalPayload(cargoKg);
+        const currentTotalCargo = payloadKgToUser(cargoKg);
+        const currentTotalPayload = payloadKgToUser(payloadKg);
+        const currentZFW = payloadKgToUser(getZfw(payloadKg));
         const currentCG = SimVar.GetSimVarValue("CG PERCENT", "percent");
         
-        const maxPax = 402; //modify depends
+        const maxPax = MAX_SEAT_AVAILABLE; //modify depends
         const paxTarget = this.getPaxTarget();
         const currentPax = this.getCurrentPax();
 
@@ -55,7 +57,7 @@ class FMC_Payload {
         fmc.setTemplate([
             ["PAYLOAD"],
             ["\xa0ACT CARGO", "SEL CARGO"],
-            [`${(currentTotalCrago).toFixed(0)}{small}${storedUnits}`, requestCargoText],
+            [`${(currentTotalCargo).toFixed(0)}{small}${storedUnits}`, requestCargoText],
             ["\xa0PAX BOARDED", "SEL PAX"],
             [`${currentPax}/{small}${paxTarget}`, selectedPaxText],
             ["\xa0TOTAL PAYLOAD", "DETAILS"],
@@ -71,14 +73,14 @@ class FMC_Payload {
         fmc.onRightInput[0] = () => {
             let value = fmc.inOut;
             if (value) {
-                value = parseFloat(value);
+                value = Number(value);
 
                 /*if (userToKg(value) < 44) {
                     value = Math.round(value * 1000);
                 }*/
 
-                if (value >= 0 && userToKg(value) <= maxCargo) {
-                    HorizonSimBoarding.setTargetCargo(userToKg(value));
+                if (value >= 0 && Math.round(payloadUserToKg(value)) <= maxCargo) {
+                    HorizonSimBoarding.setTargetCargo(payloadUserToKg(value));
                     fmc.clearUserInput();
                 } else fmc.showErrorMessage("NOT ALLOWED");
             }
@@ -87,7 +89,7 @@ class FMC_Payload {
         fmc.onRightInput[1] = () => {
             let value = fmc.inOut;
             if (value) {
-                if (value >= 0 && value <= maxPax) {
+                if (Number.isInteger(Number(value)) && value >= 0 && value <= maxPax) {
                     HorizonSimBoarding.setTargetPax(value);
                     fmc.clearUserInput();
                 } else fmc.showErrorMessage("NOT ALLOWED");
@@ -118,10 +120,13 @@ class FMC_Payload {
                     return;
                 }
 
-                const cargoKg = units.startsWith("LB") ? cargo * 0.45359237 : cargo;
+                const cargoKg = units.startsWith("LB") ? cargo * B77W_KG_PER_LB : cargo;
+                if (Math.round(cargoKg) > maxCargo || pax > maxPax) {
+                    fmc.showErrorMessage("USE CUSTOM SB AIRFRAME");
+                    return;
+                }
                 await HorizonSimBoarding.setTargetCargo(Math.round(cargoKg));
-                await HorizonSimBoarding.setTargetPax(Math.min(pax, maxPax));
-                if (pax > maxPax) fmc.showErrorMessage("USE CUSTOM SB AIRFRAME");
+                await HorizonSimBoarding.setTargetPax(pax);
                 Coherent.call("PLAY_INSTRUMENT_SOUND", "Chime");        //inop
             } finally {
                 FMC_Payload.ofpRequestText = "SEND>";
@@ -134,9 +139,17 @@ class FMC_Payload {
         };
 
         fmc.onRightInput[5] = () => {
-            if (boardingRate !== "INSTANT" && !HorizonSimFueling.airplaneCanFuel()) {
+            if (SimVar.GetSimVarValue("L:B777_BOARDING_STARTED", "Bool")) {
+                SimVar.SetSimVarValue("L:B777_BOARDING_STARTED", "Bool", false);
+                return;
+            }
+            const requestedKg = this.getPaxTarget() * getBoardingPaxWeight()
+                + SimVar.GetSimVarValue("L:B777_CARGO_REQUEST", "KG");
+            if (getZfw(requestedKg) > B77W_MZFW_KG) {
+                fmc.showErrorMessage("MAX ZFW EXCEEDED");
+            } else if (boardingRate === "INSTANT" ? !SimVar.GetSimVarValue("SIM ON GROUND", "Bool") : !HorizonSimBoarding.airplaneCanBoard()) {
                 fmc.showErrorMessage("BOARDING NOT AVAILABLE");
-            } else SimVar.SetSimVarValue("L:B777_BOARDING_STARTED", "Bool", !boardingStartedByUser);
+            } else SimVar.SetSimVarValue("L:B777_BOARDING_STARTED", "Bool", true);
         };
         
         fmc.onLeftInput[5] = () => {
@@ -202,10 +215,10 @@ class FMC_Payload {
 
         const storedUnits = WTDataStore.get("OPTIONS_UNITS", "KG");
 
-        const currentTotalCrago =  kgToUser(getTotalCargo());
+        const currentTotalCargo = payloadKgToUser(getTotalCargo());
 
         const requestCargo = SimVar.GetSimVarValue("L:B777_CARGO_REQUEST", "KG");
-        const requestCargoText = requestCargo === 0 ? "□□□□□□" : `${(kgToUser(requestCargo)).toFixed(0)}{small}${storedUnits}`;
+        const requestCargoText = requestCargo === 0 ? "□□□□□□" : `${(payloadKgToUser(requestCargo)).toFixed(0)}{small}${storedUnits}`;
         
         fmc.setTemplate([
             ["CARGO DETAILS", "2", "3"],
@@ -220,7 +233,7 @@ class FMC_Payload {
             ["", ""],
             ["", ""],
             ["\xa0RETURN TO", "CARGO LOADED"],
-            ["<PAYLOAD", `${currentTotalCrago.toFixed(0)}/{small}${requestCargoText}`],
+            ["<PAYLOAD", `${currentTotalCargo.toFixed(0)}/{small}${requestCargoText}`],
         ]);
 
         fmc.onLeftInput[5] = () => {
@@ -251,8 +264,8 @@ class FMC_Payload {
         SimVar.SetSimVarValue("L:FMC_UPDATE_CURRENT_PAGE", "number", 1);
 
         const storedUnits = WTDataStore.get("OPTIONS_UNITS", "KG");
-        const PAX_WEIGHT = kgToUser(WTDataStore.get("PAYLOAD PAX WEIGHT", 84));  //kg
-        const BAG_WEIGHT = kgToUser(WTDataStore.get("PAYLOAD BAG WEIGHT", 22));  //kg
+        const PAX_WEIGHT = payloadKgToUser(getBoardingPaxWeight()).toFixed(1);  //kg
+        const BAG_WEIGHT = payloadKgToUser(WTDataStore.get("PAYLOAD BAG WEIGHT", 22)).toFixed(1);  //kg
         
         fmc.setTemplate([
             ["WEIGHT CUSTOMIZATION", "3", "3"],
@@ -273,12 +286,8 @@ class FMC_Payload {
         fmc.onLeftInput[0] = () => {
             let value = fmc.inOut;
             if (value) {
-                value = parseInt(value);
-
-                if (userToKg(value) < 60) {
-                    value = 60;
-                }
-                if (value >= 60 && userToKg(value) <= 100) {
+                value = payloadUserToKg(Number(value));
+                if (value >= 60 && value <= 100) {
                     WTDataStore.set("PAYLOAD PAX WEIGHT", value);
                     fmc.clearUserInput();
                 } else fmc.showErrorMessage("NOT ALLOWED");
@@ -288,9 +297,8 @@ class FMC_Payload {
         fmc.onLeftInput[1] = () => {
             let value = fmc.inOut;
             if (value) {
-                value = parseInt(value);
-
-                if (value >= 0 && userToKg(value) <= 28) {
+                value = payloadUserToKg(Number(value));
+                if (value >= 0 && value <= 28) {
                     WTDataStore.set("PAYLOAD BAG WEIGHT", value);
                     fmc.clearUserInput();
                 } else fmc.showErrorMessage("NOT ALLOWED");
@@ -310,7 +318,8 @@ class FMC_Payload {
         const targetStation = SimVar.GetSimVarValue(`L:${station.simVar}_REQUEST`, "KG");
         const currentStation = SimVar.GetSimVarValue(`L:${station.simVar}`, "KG");
 
-        return `${kgToUser(currentStation).toFixed(0)}/{small}${kgToUser(targetStation).toFixed(0)}`;
+        if (station.seats) return currentStation + "/{small}" + targetStation;
+        return `${payloadKgToUser(currentStation).toFixed(0)}/{small}${payloadKgToUser(targetStation).toFixed(0)}`;
     }
 
     static getPaxTarget() {
@@ -324,22 +333,6 @@ class FMC_Payload {
             .map((station) => SimVar.GetSimVarValue(`L:${station.simVar}`, "Number"))
             .reduce((acc, cur) => acc + cur);
     }
-}
-
-function userToKg(userInput) {
-    const storedUnits = WTDataStore.get("OPTIONS_UNITS", "KG");
-    if (storedUnits == "LBS") {
-        return userInput/2.205;
-    }
-    return userInput;
-}
-
-function kgToUser(userInput) {
-    const storedUnits = WTDataStore.get("OPTIONS_UNITS", "KG");
-    if (storedUnits == "LBS") {
-        return userInput*2.205;
-    }
-    return userInput;
 }
 
 FMC_Payload.ofpRequestText = "SEND>";
