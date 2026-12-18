@@ -1218,6 +1218,7 @@ class WT_VerticalAutopilot {
     }
 
     holdAltitude(targetAltitude = this._navModeSelector.pressureAltitudeTarget) {
+        if (!Number.isFinite(targetAltitude) || !Number.isFinite(this.indicatedAltitude)) return;
         if (this.vsSlot != 2) {
             this.vsSlot = 2;
         }
@@ -1225,7 +1226,7 @@ class WT_VerticalAutopilot {
         const deltaAlt = this.indicatedAltitude - targetAltitude;
         let setVerticalSpeed = 0;
         const max = 1000;
-        const correction = Math.min(Math.max((10 * Math.abs(deltaAlt)), 100), max);
+        const correction = Math.min(100 * Math.round(Math.abs(deltaAlt) / 10), max);
         if (deltaAlt > 10) {
             setVerticalSpeed = 0 - correction;
         } else if (deltaAlt < -10) {
@@ -1233,7 +1234,6 @@ class WT_VerticalAutopilot {
         } else {
             setVerticalSpeed = 0;
         }
-        setVerticalSpeed = 100 * Math.ceil(setVerticalSpeed / 100);
         this.vsSlot2Value = setVerticalSpeed;
     }
 

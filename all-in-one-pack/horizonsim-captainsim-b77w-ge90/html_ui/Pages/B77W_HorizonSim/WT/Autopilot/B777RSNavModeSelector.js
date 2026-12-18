@@ -636,6 +636,9 @@
         case VerticalNavModeState.ALT:
         case VerticalNavModeState.PATH:
         case VerticalNavModeState.FLC:
+          const altitude = SimVar.GetSimVarValue("INDICATED ALTITUDE:1", "feet");
+          if (!Number.isFinite(altitude)) return;
+          this.pressureAltitudeTarget = altitude;
           this.vnavOff();
           SimVar.SetSimVarValue("L:WT_CJ4_VS_ON", "number", 0);
           SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 0);
@@ -644,7 +647,6 @@
           SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 1);
           SimVar.SetSimVarValue("K:SPEED_SLOT_INDEX_SET", "number", 1);
           SimVar.SetSimVarValue("K:ALTITUDE_SLOT_INDEX_SET", "number", 1);
-          let altitude = Simplane.getAltitude();
           Coherent.call("AP_ALT_VAR_SET_ENGLISH", 1, altitude, this._forceNextAltitudeUpdate);
           this.currentVerticalActiveState = VerticalNavModeState.ALT;
           this.activateSpeedMode();
