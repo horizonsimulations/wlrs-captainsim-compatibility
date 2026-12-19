@@ -1,6 +1,6 @@
 # B77W development plan
 
-**Start here for Codex, Claude, AntiGravity, Grok Build 4.7 in Cursor and incoming Copilot in VS Code.** Codex directs integration and architecture. The pilot runs MSFS and decides when a build is ready for promotion. The goal is a predictable flight from cold start to shutdown, with responsive controls, smooth guidance and displays that agree with the aircraft.
+**Start here for Codex, Claude, AntiGravity, Grok Build 4.7 in Cursor and Copilot in VS Code.** Codex directs integration and architecture. The pilot runs MSFS and decides when a build is ready for promotion. The goal is a predictable flight from cold start to shutdown, with responsive controls, smooth guidance and displays that agree with the aircraft.
 
 ## Current build
 
@@ -15,31 +15,51 @@
 
 Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b777-research-index.md). Run `git status -sb` and `git log -8 --oneline` before taking a task. Record the aircraft commit separately from later documentation commits.
 
-## Work queue
+## Cycle 03 — Guidance stability and display consistency
 
-Grok Build 4.7 has joined the team in Cursor. Copilot in VS Code is joining next. The pilot pastes assignments into each chat app. Record the actual starting commit in each handoff. Claude and AntiGravity have committed local work since the last install. The installed aircraft remains `2649870`.
+**Open for team work. Codex is waiting for the pilot to return the reviews.** The pilot pastes prompts into the chat apps. Use the B77W under `all-in-one-pack/horizonsim-captainsim-b77w-ge90`. The reviewed aircraft baseline is `9378899`. Record actual starting HEAD and any existing edits. Stop on a branch mismatch or unexpected edits in an owned file. Leave other contributors' work untouched.
 
-| ID | Lead | Status | Next result |
-| --- | --- | --- | --- |
-| FD-01 | Codex and pilot | Installed, live test pending | Verify linked switch motion, FD bars, FMA and mode release on both sides. |
-| FLCH-01 | Codex and pilot | Installed, live test pending | Verify runway start, MCP light, FMA, armed VNAV, FD-only climb and touchdown. |
-| TOGA-01 | Codex and pilot | Installed, live test pending | Compare switch-to-THR REF delay, lever travel and engine spool. Also check SPD and approach for oscillations. |
-| PKG-01 | Codex | Verifier implemented and tested | Refresh STAT metadata during integration before the next install. |
-| TEST-01 | AntiGravity | Local commit `2ea1bd9` | Codex to triage the 11 findings reported by the extended guidance tests. |
-| DISP-01 | Claude → Codex | Claude finished STAT and the ND review. Local commit `9a668d2` | Codex owns STAT paging, integration and pilot checks. |
-| DISP-02 | Claude | Next assignment | Correct misleading AIR duct pressure and zone temperature indications. |
-| MAP-01 | Grok Build 4.7 via Cursor | Small read-only task | Check the secondary external-power indication in one ELEC file. Return at most six lines in chat. |
-| REF-01 | Copilot in VS Code | Reserved pending onboarding | Audit B77W file references and load order. Report findings to Codex. |
+### Review checkpoint
 
-### Assignments for the next work session
+- Required reports in chat via the pilot — Claude (ELEC-01 and HYD-01), AntiGravity (TEST-03), Copilot (REF-02 and DISP-04). Grok (MAP-02) is optional. If unavailable, the pilot can mark it skipped. Return full findings in chat, including failed checks and unresolved items. No report files.
+- In the shared checkout, run Claude and AntiGravity one at a time. Copilot and Grok can review concurrently against the baseline. Only the two assigned writers may edit their listed files. Leave changes unstaged for review. No Git writes, package generation, Community updates or simulator launches this round.
+- Preserve every original comment, tested workaround, hardware mapping and the local manifest override. No flight model, wiring, XML, shared guidance, styling or unrelated cleanup edits. If a fix needs wider scope, report the evidence and defer that part.
+- Codex waits for the pilot to send all participating reviews before starting its assignments. Reconcile the reports and actual diffs together before any integration. No partial deployment. The pilot handles live testing.
 
-Each contributor reads this plan and the flight-test handoff first. Report the task ID, starting commit and intended files before editing. Run the existing guidance suite with `node scripts/test-b77w-guidance.cjs`. Report pre-existing failures separately. Use the handoff format below when returning results. Only Codex updates this queue, integrates changes, pushes the testing branch or deploys to Community.
+### Team assignments
 
-**Codex — integration, guidance and PKG-01**
+**Claude — ELEC-01 and HYD-01**
 
-- Own the pending FD, FLCH and TO/GA investigations, shared cockpit XML, FMA, AP and FMC logic. Review pilot evidence before further tuning. Preserve the independent throttle-rate rollback.
-- Follow up on Claude's DISP-01 handoff. In `EICAS/B777_EICAS.js`, check repeated STAT presses against `showNextStatusPage()`. Test a single page, seven messages across two pages, blank after the last page, re-entry at page one and unchanged behavior on other pages. Regenerate package metadata at integration.
-- Codex takes the broader control-path audit and the 11 guidance findings. Prioritize reproductions over broad scans. Track the 15 reported display issues separately, starting with AIR data validity, landing altitude, the second external power source and hydraulic pressure consistency. Keep the ND trend vector proposal queued until the data issues are addressed.
+- Edit only `B777_LowerEICAS_ELEC.js` and `B777_LowerEICAS_INFO.js` under the B77W EICAS/Pages directory. Keep the two diffs independent. For ELEC, trace the switch template and systems.cfg first. Interior nodes ending 01 and 02 pass IDs 2 and 1 respectively. Check both external sources independently for AVAIL, ON and bus feeds. Align generator and distribution indications with actual power and breaker evidence. Preserve unsupported tie behavior pending evidence.
+- For INFO MAINT, match HYD and STAT pressure sources, side order and units. Distinguish zero from unavailable. Check thresholds against each indication's purpose before changing colors. Exercise each external source alone, both, neither, disconnected and unpowered generators, transitions, asymmetric pressures, invalid inputs and page re-entry. Run syntax checks and focused offline tests of shipped code. Report actual results and live gaps for each task.
+
+**AntiGravity — TEST-03**
+
+- Edit only [scripts/test-b77w-guidance.cjs](scripts/test-b77w-guidance.cjs). Run it before and after. Retain existing suites and classifications. Exercise actual update loops for interrupted TO/GA capture above and below the helper threshold, repeated MCP changes, PTCH return, first-cycle ALT HOLD indication, stale capture data and transient non-finite inputs followed by valid feedback without disconnect. Include delayed feedback, AP and FD-only cases and IAS/Mach retention.
+- Separate known baseline failures from passing assertions. Provide an opt-in strict run that fails on reproduced defects and reports each ID, state and command count. Keep unexpected regressions fatal in normal runs. Avoid requiring a specific TO/GA fallback until REF-02 is reviewed. Codex will promote corrected cases to mandatory regressions.
+
+**Copilot in VS Code — REF-02 and DISP-04, read-only**
+
+- Trace interrupted TO and GA capture from the LATAM FCOM and current code. Separate MCP changes from VNAV constraint changes. Identify supported pitch, thrust, FMA and speed behavior, native FLC interaction and unanswered questions. Cite manual pages, file lines and confidence. Explicitly flag inaccessible references.
+- Trace available destination and selected runway elevations to the PFD landing bar and AIR LDG ALT. Check units, datum, stale data, diversions, missed approaches and missing runway cases. Recommend a source and fallback for each consumer. Return both reports directly in chat.
+
+**Grok Build 4.7 in Cursor — MAP-02, optional**
+
+- Skip onboarding, Git and tests. Read only lines 1751–1761 of `m773_305_interior.xml`. Report each external power switch label, node suffix and template ID with line numbers. Limit to four chat lines. No inference about wiring.
+
+### Codex after the review checkpoint
+
+1. **AP-13** — Review REF-02 before selecting TO/GA recovery. Resolve interrupted capture and retire stale capture state after using it. Preserve the airborne helper, ground guards, linked FD, WT slots and pilot IAS/Mach edits.
+2. **AP-14** — Correct ALT HOLD indications during capture entry and PTCH recovery. Verify normal ALT selection and capture completion. **AP-15** — Retry basic guidance after transient invalid input without duplicate commands. Keep altitude-lock coercion and external FD timing changes pending live evidence.
+3. **DISP-03** — Wire `showNextStatusPage()` in `B777_EICAS.js`. Test one page, seven synthetic messages, blank after last page, re-entry and unchanged behavior on other pages. Review ELEC and INFO diffs separately. Defer ND trend vector, broader pneumatic changes and landing-bar implementation.
+4. Run guidance and package checks, review comments and preserve rollback boundaries with one local commit per behavior on `Reworked-AP-Logic`. Keep packaging, push and installation behind the review checkpoint. Verify the local version override independently. The pilot tests the installed build.
+
+### Cycle 02 baseline and package verification
+
+- TEST-01/02 (`2ea1bd9`, `8e48f30`) reproduced six code defects, three live-check items and two behaviors to preserve. Keep the FLCH speed workaround and altitude convergence taper.
+- STAT, AIR, display cleanup and amber changes (`9a668d2`, `6cb7a2a`, `bc20472`, `9378899`) await integration. MAP-01 confirmed source 2 is ignored on ELEC. REF-01 found a valid FMC load order. Preserve inherited dependencies pending runtime evidence.
+- At `9378899`, PKG-01 reported 19 size mismatches and a manifest total mismatch. Refresh metadata only after integration. FD-01, FLCH-01 and TOGA-01 remain installed at `2649870` awaiting pilot tests.
+
 - Run the [read-only verifier](scripts/verify-b77w-package.cjs) from the repository root with Node.js 18 or newer. The second command takes the installed mod folder itself. Replace the example path and use the aircraft commit actually deployed.
 
 ```sh
@@ -50,28 +70,6 @@ node scripts/test-b77w-package.cjs
 
 - Workspace mode checks the all-in-one package against its layout and manifest. The local version override is informational. Installed mode checks the installation independently against the named Git tree, including both metadata files. Text may match after CRLF normalization. Binary content and layout byte sizes must match exactly. Dates are checked for positive integer values, not compared with checkout timestamps.
 - Exit 0 means verified, 1 means discrepancies and 2 means invalid arguments or unreadable input. The [fixture tests](scripts/test-b77w-package.cjs) use an isolated temporary repository.
-- PKG-01 baseline result — all 366 Community files matched `2649870`. At `9a668d2`, the workspace layout still lists the previous STAT CSS, HTML and JS sizes. The actual payload is 36,804,886 bytes, 11,127 above the manifest total. Regenerate metadata after reviewing the display changes and rerun verification before deploying. The verifier never repairs or installs files.
-
-**AntiGravity — TEST-01**
-
-- Edit only [scripts/test-b77w-guidance.cjs](scripts/test-b77w-guidance.cjs). Keep the existing FLCH and TO/GA coverage intact. Read the shipped XML and selector to verify the actual bindings. Avoid a test that only checks a copy of the desired logic.
-- From each initial FD state (neither, left, right, both), exercise each cockpit switch. From off, expect FD 1 on. Otherwise expect all active channels off. Check both animation targets, shared guidance, indexed hardware inputs and duplicate commands. AP must retain its modes when the last FD turns off. With AP off, release guidance only when the last FD turns off.
-- Next add climb and descent capture, changed MCP targets during capture and drift correction. Return a reproducible failing case to Codex if behavior differs. Keep runtime fixes separate. Record which animation, timing and handling checks still need MSFS.
-
-**Claude — DISP-02**
-
-- Own only `EICAS/Pages/B777_LowerEICAS_AIR.js`, `.html` and `.css` for this task. Trace pressure and temperature sources. Use supported data where available. If a reading cannot be supported, show the documented unavailable state. Preserve tested valve, pack and bleed behavior and all original comments.
-- Check valid zero, missing and non-finite inputs, APU-only and engine bleed configurations, power loss and page re-entry. Report source names, units, limitations and offline results. Keep other display work separate.
-
-**Grok Build 4.7 in Cursor — MAP-01**
-
-- This replaces the earlier full inventory assignment. Read only the external-power section of `EICAS/Pages/B777_LowerEICAS_ELEC.js`. Give line numbers for the inputs driving secondary AVAIL and the secondary tie line. Report whether either reads source 2. Limit the conclusion to this page.
-- Use the chat reply as the handoff. Skip the general onboarding reads, tests and Git steps for this small lookup. No edits, online research or follow-up scans. Codex owns [the signal inventory](docs/b777-simvars.md) going forward.
-
-**Copilot in VS Code — REF-01, pending onboarding**
-
-- Start read-only with the B77W FMC HTML entry point and cockpit XML includes. Trace script order, duplicate imports, missing paths and filename casing. Distinguish simulator-provided and Captain Sim dependencies from missing mod files.
-- Return source paths, line numbers and the expected resolution for each finding in chat. Leave runtime files, tests, documentation and package metadata with their current owners.
 
 ### Installed changes and rollback
 
