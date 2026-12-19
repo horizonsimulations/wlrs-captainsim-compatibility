@@ -15,6 +15,46 @@
 
 Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b777-research-index.md). Run `git status -sb` and `git log -8 --oneline` before taking a task. Record the aircraft commit separately from later documentation commits.
 
+## Cycle 04 — Electrical bus ties
+
+**Team review open.** Start at `baeca34` plus this plan. The installed aircraft stays at `3126575` until integration. The pilot pastes the assignments into the apps and forwards their reports. Codex waits for Claude, AntiGravity and Copilot before implementing the shared logic. Grok is optional and never blocks the review. Do not repeat Cycle 03 assignments.
+
+### Scope and evidence
+
+Follow the electrical path through cold start, external power, APU, engine start, loss of a source, approach, gate transfer and shutdown. Distinguish an AUTO selection, an actual connection, an energized bus and an isolation warning. A powered main bus alone cannot establish tie continuity. A normal open breaker in AUTO alone does not establish a fault.
+
+- The B77W `systems.cfg` names bus 1 AC_BUS_TIE, 4 L_MAIN_BUS and 5 R_MAIN_BUS. Secondary external power connects to 4 and primary to 5. The APU generator feeds 1. Preserve the bus 7 charger interlock and the 26 V qualification.
+- In `m773_305_interior.xml` inspect the two Asobo switch instances near 1807 and the 1 Hz connection samples near 1870. Preserve both existing `XMLVAR_BusLeftToMain_Connected` and `XMLVAR_BusRightToMain_Connected` mappings. A default zero before the first update is ambiguous.
+- Compare LATAM FCOM 6.10.6–7 and 6.20 with the installed Asobo template and [MSFS 2020 electrical variables](https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Aircraft_SimVars/Aircraft_Electrics_Variables.htm). Confirm each pair of bus indices. Avoid shared lookup-index writes from display code.
+- The current ELEC page combines a source-count rule with main voltage. Its single horizontal stroke also spans both breakers. Check both logic and geometry before calling the indication fixed.
+
+### Parallel assignments
+
+Only edit the assigned paths. Claude and AntiGravity may work concurrently on disjoint files with no Git writes. Read other inputs from the baseline if another contributor is editing them. Preserve comments, tested workarounds, original control mappings and all unrelated local changes. No staging, commits, pushes, package generation, installs or simulator launches by contributors. No CLI delegation. Return the full report in chat with task ID, actual HEAD, evidence, paths, changes, tests, uncertainties and live checks. Flag scope conflicts instead of editing another owner's file.
+
+| ID | Owner | Deliverable |
+| --- | --- | --- |
+| ELEC-02A | Claude Pro | Only B77W EICAS/Pages/`B777_LowerEICAS_ELEC.html` and matching `.css`. Split the tie line at the two breakers and add independent amber ISLN indications. Keep existing IDs, colors and page layout. Check clipping, overlap and CSS overrides. |
+| TEST-04 | AntiGravity | Only `scripts/test-b77w-turnaround.cjs`. Exercise the shipped ELEC handlers using independent input states, including an isolated powered main. Keep existing tests. Provide a strict invocation and baseline failures. |
+| REF-03 | Copilot in VS Code | Read-only. Trace both switches through installed templates, aircraft configuration, XML sampling, cockpit lights and charger. Compare normal automatic separation and genuine isolation. Provide a source and switch matrix with evidence and unknowns. |
+| MAP-03 | Grok Build 4.7 | Optional read-only lookup of bus assignments in B77W systems.cfg. Four lines maximum. Skip if rate-limited. |
+| ELEC-02B | Codex | After reports, reconcile the evidence. Own `B777_LowerEICAS_ELEC.js`, XML sampling if required, and any justified system correction. Keep display rendering passive. Separate simulation changes from display changes. |
+| INT-04 | Codex | Review comments and diffs, run all tests, regenerate metadata, commit by behavior, push only Reworked-AP-Logic, back up and verify Community with MSFS closed. Record the installed hash and pilot checks. |
+
+### Interface for parallel work
+
+Keep `tieBus` for the center section. Use `leftTieArm` and `rightTieArm` for the outer horizontal segments. Preserve `leftTieDrop`, `rightTieDrop`, `leftBTB` and `rightBTB`. Use class `On` for an energized segment or conducting breaker, never for an open path across a breaker. Add `leftIsln` and `rightIsln` with class `Isolated` to reveal amber text, hidden by default. Do not change the external source IDs. New indications stay inert until Codex connects the logic.
+
+TEST-04 should supply existing bus connection LVars and native voltages, with fixture inputs for first-sample validity and faults isolated in one helper until REF-03 settles their representation. Assert independent observable outputs. Do not replicate the intended controller in tests. Keep unresolved automatic source-priority cases diagnostic until reviewed.
+
+### Acceptance flight and offline cases
+
+1. Cold start and battery only. No spurious ISLN during initialization. Test loss and restoration of display power.
+2. Secondary only, primary only, both, APU only and source transfers. Check source boxes separately from continuity and bus power. Verify the APU battery charger cannot bridge the two feeds.
+3. Exercise AUTO/AUTO, left isolated, right isolated and both isolated. Include a powered but isolated main, a dead opposite main and normal AUTO separation with independent sources. No green connection across an open breaker. No false amber merely because both generators are running.
+4. Repeat with one engine generator, both, one lost and then restored. Check measured main voltages and overhead lights against ELEC. Record any difference between the native wiring and FCOM source priority.
+5. Return to gate power, shut down, then repeat on a second leg. Verify no stale indications or repeated toggle events. Live tests belong to the pilot.
+
 ## Cycle 03 — Guidance stability and display consistency
 
 **Reviews received. Implementation complete through `a9cc14d`. Live acceptance pending.** Claude, AntiGravity and Copilot returned their findings. Grok was skipped. The reviewed baseline was `9378899`. The assignments below are historical. Keep changes on `Reworked-AP-Logic` until the pilot approves promotion.
