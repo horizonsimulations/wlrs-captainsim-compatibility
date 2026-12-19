@@ -74,3 +74,20 @@ b777-lower-eicas-elec #Distribution text.Lbl { fill: var(--eicasBlu); font-size:
 b777-lower-eicas-elec #Distribution text.BusName { fill: white; font-size: 16px; }
 b777-lower-eicas-elec #Distribution text.BusName.On { fill: lime; }
 b777-lower-eicas-elec #Distribution text.BusName.Off { fill: var(--eicasAmber); }
+/* HS-DISP: ELEC-02A. Bus tie breaker parts (FCOM 6.10.6-7). The group keeps the .Breaker rules above;
+   each part sets its own paint so nothing green is inherited across an open breaker. Isolated is last
+   so an amber ISLN breaker never shows a bridge even if On is also set. */
+b777-lower-eicas-elec #Distribution .Breaker .Bridge { visibility: hidden; stroke: white; stroke-width: 4px; }
+b777-lower-eicas-elec #Distribution .Breaker .Contact { fill: black; stroke: white; stroke-width: 2.5px; }
+b777-lower-eicas-elec #Distribution .Breaker .Actuator { fill: none; stroke: white; stroke-width: 2.5px; }
+b777-lower-eicas-elec #Distribution .Breaker.Closed .Bridge { visibility: visible; }
+b777-lower-eicas-elec #Distribution .Breaker.Closed .Contact { fill: white; }
+b777-lower-eicas-elec #Distribution .Breaker.Closed .Actuator,
+b777-lower-eicas-elec #Distribution .Breaker.On .Actuator { visibility: hidden; }
+b777-lower-eicas-elec #Distribution .Breaker.On .Bridge { visibility: visible; stroke: lime; }
+b777-lower-eicas-elec #Distribution .Breaker.On .Contact { fill: lime; stroke: lime; }
+b777-lower-eicas-elec #Distribution .Breaker.Isolated .Bridge { visibility: hidden; }
+b777-lower-eicas-elec #Distribution .Breaker.Isolated .Contact { fill: black; stroke: var(--eicasAmber); }
+b777-lower-eicas-elec #Distribution .Breaker.Isolated .Actuator { visibility: visible; stroke: var(--eicasAmber); }
+b777-lower-eicas-elec #Distribution text.Isln { fill: var(--eicasAmber); font-size: 15px; visibility: hidden; }
+b777-lower-eicas-elec #Distribution text.Isln.Isolated { visibility: visible; }

@@ -70,14 +70,35 @@
 
         <!-- HS-DISP: tie bus, bus tie breakers, external power, transfer and DC buses -->
         <g id="Distribution">
-            <line id="tieBus" class="Bus" x1="85" y1="150" x2="540" y2="150"/>
+            <!-- HS-DISP: ELEC-02A. The tie is split at the two breakers (FCOM 6.10.6) so no stroke
+                 crosses an open breaker: leftTieArm (L drop to L BTB), tieBus (centre, between the
+                 breakers, where APU/SEC/PRI join) and rightTieArm (R BTB to R drop). Each takes "On" alone. -->
+            <line id="leftTieArm" class="Bus" x1="83" y1="150" x2="134" y2="150"/>
+            <line id="tieBus" class="Bus" x1="166" y1="150" x2="459" y2="150"/>
+            <line id="rightTieArm" class="Bus" x1="491" y1="150" x2="542" y2="150"/>
             <line id="leftTieDrop" class="Bus" x1="85" y1="150" x2="85" y2="220"/>
             <line id="rightTieDrop" class="Bus" x1="540" y1="150" x2="540" y2="220"/>
             <line id="apuToTie" class="Bus" x1="295" y1="41" x2="295" y2="150"/>
             <line id="priExtToTie" class="Bus" x1="400" y1="105" x2="400" y2="150"/>
             <line id="secExtToTie" class="Bus" x1="200" y1="105" x2="200" y2="150"/>
-            <rect id="leftBTB" class="Breaker" x="140" y="140" width="20" height="20"/>
-            <rect id="rightBTB" class="Breaker" x="465" y="140" width="20" height="20"/>
+            <!-- HS-DISP: ELEC-02A. Breaker = two contacts. Open (default): hollow contacts, actuator bar,
+                 no bridge. "On": green bridge and filled contacts. Optional "Closed": white bridge (closed,
+                 not energised). Optional "Isolated": amber open symbol, overrides On/Closed. -->
+            <g id="leftBTB" class="Breaker">
+                <line class="Bridge" x1="139" y1="150" x2="161" y2="150"/>
+                <path class="Actuator" d="M141 137 H159 M150 137 V151"/>
+                <circle class="Contact" cx="139" cy="150" r="5"/>
+                <circle class="Contact" cx="161" cy="150" r="5"/>
+            </g>
+            <g id="rightBTB" class="Breaker">
+                <line class="Bridge" x1="464" y1="150" x2="486" y2="150"/>
+                <path class="Actuator" d="M466 137 H484 M475 137 V151"/>
+                <circle class="Contact" cx="464" cy="150" r="5"/>
+                <circle class="Contact" cx="486" cy="150" r="5"/>
+            </g>
+            <!-- HS-DISP: ELEC-02A. Amber ISLN (FCOM 6.10.7, EICAS ELEC BUS ISLN L/R), hidden until "Isolated". -->
+            <text id="leftIsln" class="Isln" x="150" y="131" text-anchor="middle">ISLN</text>
+            <text id="rightIsln" class="Isln" x="475" y="131" text-anchor="middle">ISLN</text>
             <text class="Lbl" x="150" y="182" text-anchor="middle">BUS TIE</text>
             <text class="Lbl" x="475" y="182" text-anchor="middle">BUS TIE</text>
             <rect id="priExt" class="Src" x="375" y="70" width="50" height="35"/>
