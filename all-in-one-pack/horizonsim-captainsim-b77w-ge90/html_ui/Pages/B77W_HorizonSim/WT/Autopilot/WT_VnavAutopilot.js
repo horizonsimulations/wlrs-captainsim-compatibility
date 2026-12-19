@@ -1335,8 +1335,7 @@ class WT_VerticalAutopilot {
         if (this._priorVerticalModeState === undefined || this._priorVerticalModeState.mode === undefined) {
 			this.verticalMode = VerticalNavModeState.PTCH;
 			this._navModeSelector.engagePitch();
-			return;
-		} else {
+        } else {
 			switch (this._priorVerticalModeState.mode) {
                 case VerticalNavModeState.TO:
                 case VerticalNavModeState.GA: {
@@ -1363,9 +1362,6 @@ class WT_VerticalAutopilot {
                         SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 1);
                         this.holdAltitude(current);
                     }
-                    this._priorVerticalModeState = undefined;
-                    this._altInterceptValues = false;
-                    this._lastUpdateTime = undefined;
                     break;
                 }
 				case VerticalNavModeState.VS:
@@ -1382,6 +1378,9 @@ class WT_VerticalAutopilot {
 					break;
 			}
 		}
+        this._priorVerticalModeState = undefined;
+        this._altInterceptValues = false;
+        this._lastUpdateTime = undefined;
     }
 
     /**
@@ -1422,6 +1421,10 @@ class WT_VerticalAutopilot {
             case VerticalNavModeState.ALTCAP:
             case VerticalNavModeState.ALTSCAP:
             case VerticalNavModeState.ALTVCAP:
+                if (!this._priorVerticalModeState) {
+                    this.setPriorVerticalModeState();
+                    break;
+                }
                 if (this.verticalMode === VerticalNavModeState.ALTSCAP && this._priorVerticalModeState.altitude !== this.selectedAltitude) {
                     console.log("altS cap booken");
                     this.setPriorVerticalModeState();

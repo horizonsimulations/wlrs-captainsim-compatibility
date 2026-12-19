@@ -571,6 +571,7 @@
           this.pressureAltitudeTarget = 100 * Math.round(Simplane.getAltitude() / 100);
         }
         this.currentVerticalActiveState = VerticalNavModeState.ALT;
+        SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 1);
         Coherent.call("AP_ALT_VAR_SET_ENGLISH", 1, this.pressureAltitudeTarget, true);
         SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
         SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
@@ -776,7 +777,8 @@
       }
     }
     SimVar.SetSimVarValue("L:AP_SPD_ACTIVE", "number", 1);
-    SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
+    // Internal VS drives the altitude taper without selecting the MCP V/S mode.
+    if (annunciate) SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
     SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
     this.checkVerticalSpeedActive();
     this.activateSpeedMode();   
@@ -786,6 +788,7 @@
    * Engage Pitch Mode (disengages all other vertical modes).
    */
   engagePitch() {
+    SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
     //this.checkCorrectAltSlot();
     console.log("SimVar AUTOPILOT PITCH HOLD " + SimVar.GetSimVarValue("AUTOPILOT PITCH HOLD", "Boolean"));
     if (SimVar.GetSimVarValue("AUTOPILOT PITCH HOLD", "Boolean") == 0) {

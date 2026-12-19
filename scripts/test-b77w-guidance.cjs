@@ -1467,9 +1467,11 @@ const recordRepro = (id, category, detail) => t02Repros.push({ id, category, det
     h.tick(501);
     h.tick(501);
     assert.equal(h.selector.currentVerticalActiveState, h.V.PTCH);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    h.selector.handleAltPressed();
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
-    recordRepro('ALTCAP-PTCH-01', 'A',
-        'Confirmed across 3 consecutive updateAutopilot() cycles: after ALTSCAP breaks back to PTCH, L:AP_ALT_HOLD_ACTIVE remains 1.');
+    h.selector.handleAltPressed();
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
 }
 {
     // Confirm ALTCAP-BREAK-01: _altInterceptValues self-heals after 1 tick in VS,
@@ -1495,8 +1497,8 @@ const recordRepro = (id, category, detail) => t02Repros.push({ id, category, det
     h.tick(501); // next VS tick clears _altInterceptValues, leaves _priorVerticalModeState
     assert.equal(h.vertical._altInterceptValues, false);
     const priorStillSet = h.vertical._priorVerticalModeState !== undefined;
-    recordRepro('ALTCAP-BREAK-01', 'A',
-        `staleOnBreakout=${staleOnBreakout} (self-heals on next VS tick), priorStillSet=${priorStillSet} (never cleared in VS/FLC/PTCH).`);
+    assert.equal(staleOnBreakout, false);
+    assert.equal(priorStillSet, false);
 }
 {
     // Re-validate ALTCAP-ZERO-01: compare captureAltitude() vs holdAltitude() outputs directly.
@@ -2207,7 +2209,7 @@ for (const r of t03InfoNotes) {
         console.log(`  [INFO]   ${r.id}: ${r.actual}`);
     }
 }
-if (t03Strict && t03ConfirmedFailures.length > 0) {
-    console.error(`STRICT MODE FAILED: ${t03ConfirmedFailures.length} targeted confirmed defect(s) still reproduced.`);
+if (t03ConfirmedFailures.length > 0) {
+    console.error(`GUIDANCE REGRESSION: ${t03ConfirmedFailures.length} targeted confirmed defect(s) still reproduced.`);
     process.exitCode = 1;
 }
