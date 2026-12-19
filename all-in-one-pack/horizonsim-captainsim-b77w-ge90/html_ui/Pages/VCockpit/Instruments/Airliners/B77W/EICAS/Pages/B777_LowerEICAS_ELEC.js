@@ -22,9 +22,13 @@ var B777_LowerEICAS_ELEC;
 			}
 
 			this.updateBattInfo();
-			this.updateGen();
+			// Share one set of readings between the generator boxes and their bus paths.
+			const apu = this.apuGenOnline();
+			const left = this.busPowered(4);
+			const right = this.busPowered(5);
+			this.updateGen(apu, left, right);
 			this.updateDrive();
-			this.updateDistribution();
+			this.updateDistribution(apu, left, right);
 		}
 
 		updateBattInfo() {
@@ -69,16 +73,18 @@ var B777_LowerEICAS_ELEC;
 			return { avail: avail && !on, on: on };
 		}
 
-		updateGen() {
-			const apuOnline = this.apuGenOnline();
+		busPowered(bus) {
+			const volts = SimVar.GetSimVarValue("ELECTRICAL MAIN BUS VOLTAGE:" + bus, "volts");
+			return Number.isFinite(volts) && volts >= 26;
+		}
+		updateGen(apuOnline, left, right) {
 			this.querySelector("#apuGen").style.stroke = apuOnline ? "lime" : "white";
-			this.updateMainBus("left", 1, 4);
-			this.updateMainBus("right", 2, 5);
+			this.updateMainBus("left", 1, left);
+			this.updateMainBus("right", 2, right);
 		}
 
-		updateMainBus(side, index, bus) {
+		updateMainBus(side, index, powered) {
 			const online = this.engGenOnline(index);
-			const powered = SimVar.GetSimVarValue("ELECTRICAL MAIN BUS VOLTAGE:" + bus, "volts") >= 26;
 			const line = side === "left" ? "#leftGenToLeftMain" : "#rightGenToRightMain";
 			this.querySelector("#" + side + "Gen").style.stroke = online ? "lime" : "white";
 			this.querySelector("#" + side + "Main").style.stroke = powered ? "lime" : "white";
@@ -111,17 +117,12 @@ var B777_LowerEICAS_ELEC;
 			this.cls(side + "Isln", "Isolated", isolated);
 			return conducting;
 		}
-		updateDistribution() {
-			const v = (n) => SimVar.GetSimVarValue(n, "volts");
+		updateDistribution(apuGen, lMain, rMain) {
 			// HS-DISP: ELEC-01. Same generator tests as the GEN boxes (GENALT 26 V check included).
-			const apuGen = this.apuGenOnline();
 			const priExt = this.extPower(1);
 			const secExt = this.extPower(2);
-			const lMain = v("ELECTRICAL MAIN BUS VOLTAGE:4") >= 26;
-			const rMain = v("ELECTRICAL MAIN BUS VOLTAGE:5") >= 26;
 			// Tie bus is fed by APU gen or external power, or by one engine gen feeding the other side.
-			const tieVolts = v("ELECTRICAL MAIN BUS VOLTAGE:1");
-			const tieFed = Number.isFinite(tieVolts) && tieVolts >= 26;
+			const tieFed = this.busPowered(1);
 			// HS-DISP: ELEC-01. Every source reaches bus 1 (the tie) and both mains through bus connections,
 			// so a fed tie cannot leave a main bus dead through a closed breaker (BUS TIE off opens it).
 			// A breaker shows closed only when its main bus has power. The tie logic above is unchanged.
@@ -137,7 +138,7 @@ var B777_LowerEICAS_ELEC;
 			this.cls("priExt", "Avail", priExt.avail);
 			this.cls("secExt", "On", secExt.on);
 			this.cls("secExt", "Avail", secExt.avail);
-			const battOk = v("ELECTRICAL BATTERY VOLTAGE:1") >= 20;
+			const battOk = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:1", "volts") >= 20;
 			const anyAc = lMain || rMain;
 			const set = (id, on) => { this.cls(id, "On", on); this.cls(id, "Off", !on); };
 			// The package has no independent XFR or rectifier buses. Use each
