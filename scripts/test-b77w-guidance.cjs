@@ -324,7 +324,8 @@ function setupExtended() {
         Avionics: { Utils: { RAD2DEG: 180 / Math.PI }, SVG: { NS: 'http://www.w3.org/2000/svg' } },
         SegmentType: { Departure: 0, Enroute: 1, Arrival: 2, Approach: 3, Missed: 4 },
         EmptyCallback: { Void() {}, Boolean() {} },
-        Vec2: class { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+        Vec2: class { constructor(x = 0, y = 0) { this.x = x; this.y = y; } },
+        VnavState: { NONE: 'NONE', PATH: 'PATH', DIRECT: 'DIRECT' }
     });
     for (const file of [
         wt + 'WT_VnavAutopilot.js',
@@ -495,6 +496,7 @@ function setupExtended() {
         _currentFlightSegment: { type: 1 },
         allWaypoints: [],
         get indicatedAltitude() { return sim.alt; },
+        trackApproachGlidepath: () => ({}),
         update() {}
     };
     const display = Object.assign(Object.create(ExtFMC.prototype), {
@@ -1433,3 +1435,326 @@ if (knownFindings.length > 0) {
     console.log('\nKNOWN AIRCRAFT FINDINGS REPRODUCED (' + knownFindings.length + '):');
     for (const f of knownFindings) console.log(`  - [${f.id}] ${f.summary}`);
 }
+
+// ============================================================================
+// TEST-02: Independent validation of TEST-01 findings and priority scenarios.
+// Clearly separates PASS contract checks from REPRO known-defect probes and
+// flags MSFS assumptions that cannot be verified offline.
+// ============================================================================
+const t02Repros = [];
+const recordRepro = (id, category, detail) => t02Repros.push({ id, category, detail });
+
+// Priority 1: Multi-tick selected-altitude change during capture + formula check.
+{
+    // Confirm ALTCAP-PTCH-01 persists across multiple 500 ms AP cycles (not a 1-tick transient).
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.PTCH;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.tick(501); // enters ALTSCAP
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    h.tick(501); // tick 1 in ALTSCAP (engageVerticalSpeed clears flag)
+    h.tick(501); // tick 2 in ALTSCAP (sets L:AP_ALT_HOLD_ACTIVE = 1)
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 14000;
+    h.tick(501);
+    h.tick(501);
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.PTCH);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+    recordRepro('ALTCAP-PTCH-01', 'A',
+        'Confirmed across 3 consecutive updateAutopilot() cycles: after ALTSCAP breaks back to PTCH, L:AP_ALT_HOLD_ACTIVE remains 1.');
+}
+{
+    // Confirm ALTCAP-BREAK-01: _altInterceptValues self-heals after 1 tick in VS,
+    // while _priorVerticalModeState remains populated indefinitely.
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = 2000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.tick(501); // enters ALTSCAP
+    h.tick(501); // starts captureAltitude -> sets _altInterceptValues
+    assert.notEqual(h.vertical._altInterceptValues, false);
+
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 15000;
+    h.tick(501); // breakout tick: returns to VS, _altInterceptValues not yet cleared
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+    const staleOnBreakout = h.vertical._altInterceptValues !== false;
+    h.tick(501); // next VS tick clears _altInterceptValues, leaves _priorVerticalModeState
+    assert.equal(h.vertical._altInterceptValues, false);
+    const priorStillSet = h.vertical._priorVerticalModeState !== undefined;
+    recordRepro('ALTCAP-BREAK-01', 'A',
+        `staleOnBreakout=${staleOnBreakout} (self-heals on next VS tick), priorStillSet=${priorStillSet} (never cleared in VS/FLC/PTCH).`);
+}
+{
+    // Re-validate ALTCAP-ZERO-01: compare captureAltitude() vs holdAltitude() outputs directly.
+    for (const delta of [-15, -10, 0, 10, 15]) {
+        const hc = setupExtended();
+        hc.selector.currentVerticalActiveState = hc.V.ALTSCAP;
+        hc.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 6000;
+        hc.vertical._priorVerticalModeState = { mode: hc.V.VS, value: -2000, altitude: 6000 };
+        hc.setAlt(6000 + delta);
+        hc.sim.vs = -2000;
+        hc.stepSelector();
+        hc.sim.now += 250;
+        hc.vertical.wtAltituteManager();
+        const capVs = hc.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
+
+        const hh = setupExtended();
+        hh.setAlt(6000 + delta);
+        hh.vertical.holdAltitude(6000);
+        const holdVs = hh.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
+
+        assert.equal(capVs, holdVs, `captureAltitude and holdAltitude must agree at delta ${delta} ft`);
+    }
+    recordRepro('ALTCAP-ZERO-01', 'D',
+        'Reclassified to D: captureAltitude() and holdAltitude() produce identical VS at delta -15/-10/0/+10/+15 ft (converging into +/-10 ft deadband).');
+}
+
+// Priority 2: FLCH speed retention (IAS and Mach) after interrupted capture.
+for (const cfg of [
+    { label: 'IAS unchanged', mach: false, init: 280, duringCap: 280, expected: 280 },
+    { label: 'IAS pilot-changed', mach: false, init: 280, duringCap: 260, expected: 260 },
+    { label: 'Mach unchanged', mach: true, init: 0.82, duringCap: 0.82, expected: 0.82 },
+    { label: 'Mach pilot-changed', mach: true, init: 0.82, duringCap: 0.80, expected: 0.80 }
+]) {
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.sim.machMode = cfg.mach;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 24000;
+    h.vars[cfg.mach ? 'AUTOPILOT MACH HOLD VAR:1' : 'AUTOPILOT AIRSPEED HOLD VAR:1'] = cfg.init;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.FLC;
+    h.setAlt(23800);
+    h.sim.vs = 2000;
+    h.tick(501); // enters ALTSCAP
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, cfg.label + ' entered capture');
+
+    if (cfg.duringCap !== cfg.init) {
+        h.vars[cfg.mach ? 'AUTOPILOT MACH HOLD VAR:1' : 'AUTOPILOT AIRSPEED HOLD VAR:1'] = cfg.duringCap;
+    }
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 30000;
+    h.tick(501); // breaks back to FLC
+    assert.equal(h.selector.currentVerticalActiveState, h.V.FLC, cfg.label + ' restored FLC');
+    assert.equal(h.vars['L:AP_FLCH_ACTIVE'], 1);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    assert.equal(
+        h.vars[cfg.mach ? 'AUTOPILOT MACH HOLD VAR:1' : 'AUTOPILOT AIRSPEED HOLD VAR:1'],
+        cfg.expected,
+        cfg.label + ' retains current window target'
+    );
+}
+recordRepro('ALTCAP-FLC-SPEED-01', 'D',
+    'Reclassified to D: ignoring speed in engageFlightLevelChange() preserves both unchanged and pilot-adjusted IAS/Mach targets and avoids CJ4 240 kt defaults.');
+
+// Priority 3: End-to-end TO and GA recovery via updateAutopilot() (>900 fpm helper active).
+for (const mode of ['TO', 'GA']) {
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.sim.ground = false;
+    h.sim.vs = 2200; // > 900 fpm -> handleTogaMode() commands native FLC while mode stays TO/GA
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 5000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = mode;
+    h.setAlt(4200);
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, mode);
+    assert.equal(h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'], 1, `${mode} >900 fpm latched native FLC`);
+    if (mode === 'TO') assert.equal(h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'], h.display.v2Speed + 10);
+
+    // Enter capture margin (0.15 * 2200 = 330 ft).
+    h.setAlt(4750);
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.equal(h.vertical._priorVerticalModeState.value, undefined);
+
+    // Run one tick so captureAltitude initializes, then interrupt capture with ATC climb clearance.
+    h.tick(501);
+    h.clearWrites();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    for (let i = 0; i < 4; i++) h.tick(501);
+
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, `${mode} stays stuck across 4 AP cycles`);
+    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0, `${mode} stuck loop never updates VS target`);
+    assert.equal(h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'], 1, 'native FLC remains latched alongside ALTSCAP');
+    recordRepro('ALTCAP-' + mode + '-01', 'A',
+        `Confirmed end-to-end via updateAutopilot() after >900 fpm ${mode} climb: stuck in ALTSCAP for 4 consecutive cycles with 0 VS updates and native FLC still latched.`);
+}
+
+// Priority 4: Native AUTOPILOT ALTITUDE LOCK conflict check (MSFS numeric 1 vs JS boolean true).
+{
+    // Numeric 1 (documented MSFS Coherent GT return type for "Boolean").
+    for (const [label, mode] of [['ALTS', 'ALTS'], ['ALTSCAP', 'ALTS CAP'], ['TO', 'TO'], ['GA', 'GA']]) {
+        const h = setupExtended();
+        h.selector.currentVerticalActiveState = mode;
+        h.vars['L:AP_ALT_HOLD_ACTIVE'] = 1;
+        h.vars['AUTOPILOT ALTITUDE LOCK'] = 0;
+        h.stepSelector();
+        h.clearWrites();
+        h.vars['AUTOPILOT ALTITUDE LOCK'] = 1;
+        h.stepSelector();
+        assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, `${label} unaffected by numeric 1`);
+        assert.equal(h.hits('K:AUTO_THROTTLE_TO_GA').length, 0, `${label} does not emit TOGA on numeric 1`);
+    }
+
+    // Boolean true (harness-injected only; proves latent unsafe handler body if Coherent ever returns true).
+    const hAlt = setupExtended();
+    hAlt.selector.currentVerticalActiveState = hAlt.V.ALTS;
+    hAlt.vars['L:AP_ALT_HOLD_ACTIVE'] = 1;
+    hAlt.vars['AUTOPILOT ALTITUDE LOCK'] = false;
+    hAlt.stepSelector();
+    hAlt.vars['AUTOPILOT ALTITUDE LOCK'] = true;
+    hAlt.stepSelector();
+    assert.equal(hAlt.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+
+    const hTo = setupExtended();
+    hTo.sim.ground = false;
+    hTo.selector.currentVerticalActiveState = hTo.V.TO;
+    hTo.vars['AUTOPILOT ALTITUDE LOCK'] = false;
+    hTo.stepSelector();
+    hTo.vars['AUTOPILOT ALTITUDE LOCK'] = true;
+    hTo.stepSelector();
+    assert.equal(hTo.hits('K:AUTO_THROTTLE_TO_GA').length, 1);
+    recordRepro('SIMALT-LOCK-01', 'B',
+        'Numeric 1 (MSFS Coherent "Boolean") bypasses === true at line 1384. Harness-injected boolean true fires engageVerticalSpeed(2) (clobbering L:AP_ALT_HOLD_ACTIVE=0) and K:AUTO_THROTTLE_TO_GA=1 in airborne TO/GA. Verify typeof in live MSFS before changing.');
+}
+
+// Priority 5: Rapid FD switching with realistic FIFO delayed-feedback queue and staggered flush.
+{
+    const apXml = readPkg('ModelBehaviorDefs/RobSim/B777_Autopilot.xml');
+    const fdLeftClickExpr = extractTagBody(extractXmlTemplate(apXml, 'RobSim_AUTOPILOT_Push_FlightDirector_Template'), 'LEFT_SINGLE_CODE');
+    const click = (vars, queue) =>
+        evalRpn(fdLeftClickExpr.replaceAll('#FD_TOGGLE_CONDITION#', '1'), k => vars[k], (key, ch) => queue.push([key, ch]));
+    const flushOne = (vars, queue) => {
+        const [, ch] = queue.shift();
+        const k = 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:' + ch;
+        vars[k] = vars[k] ? 0 : 1;
+    };
+
+    for (const [init1, init2] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const vars = { 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:1': init1, 'AUTOPILOT FLIGHT DIRECTOR ACTIVE:2': init2 };
+        const queue = [];
+        click(vars, queue);
+        click(vars, queue); // second click before MSFS processes the first
+        while (queue.length > 0) flushOne(vars, queue);
+        assert.equal(vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'], init1, `double-click cancels FD1 from [${init1},${init2}]`);
+        assert.equal(vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'], init2, `double-click cancels FD2 from [${init1},${init2}]`);
+    }
+
+    // Staggered flush from [1,1] with AP off: guidance holds while FD2 is still pending.
+    const h = setupExtended();
+    h.sim.vs = 1000;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:2'] = 1;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true);
+    const queue = [];
+    click(h.vars, queue);
+    assert.deepEqual(queue, [['K:TOGGLE_FLIGHT_DIRECTOR', 1], ['K:TOGGLE_FLIGHT_DIRECTOR', 2]]);
+    flushOne(h.vars, queue);
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true, 'must keep guidance until second queued toggle lands');
+    flushOne(h.vars, queue);
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, false, 'releases once final queued toggle lands');
+    recordRepro('FD-TOGGLE-01', 'B',
+        'FIFO-queued double-clicks cancel back to initial state for all 4 [FD1,FD2] starts. Staggered flush behaves safely. Requires live MSFS check of click-to-toggle latency.');
+}
+
+// Priority 6: Autopilot disconnect (including delayed master feedback) and re-engagement.
+{
+    // Clean cycle: engage (steep bank -> ATT/VS) -> delayed disconnect -> re-engage (level -> HDGHOLD/VS).
+    const h = setupExtended();
+    h.sim.bank = 18;
+    h.sim.vs = 1460;
+    h.tick(501);
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    assert.equal(h.selector.currentLateralActiveState, h.L.ATT);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+
+    // Delayed disconnect: yoke pressed but AUTOPILOT MASTER remains 1 for one cycle.
+    h.clearWrites();
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true, 'retains modes until MASTER feedback drops');
+    h.sim.ap = false;
+    h.vars['AUTOPILOT MASTER'] = 0;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, false);
+    assert.equal(h.hits('K:AP_BANK_HOLD_OFF').length, 1);
+
+    // Re-engage cleanly with level wings.
+    h.clearWrites();
+    h.sim.bank = 0;
+    h.sim.heading = 210;
+    h.sim.vs = 820;
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true);
+    assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+    assert.equal(h.selector._headingHoldValue, 210);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+    assert.equal(h.last('AP_VS_VAR_SET_ENGLISH')[2], 800);
+
+    // Disconnect and re-engage with FD on retains existing modes without re-init.
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.tick(501);
+    h.clearWrites();
+    h.sim.ap = false;
+    h.vars['AUTOPILOT MASTER'] = 0;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true);
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0);
+    assert.equal(h.selector.currentLateralActiveState, h.L.HDGHOLD);
+
+    // Disconnect both AP+FD, then re-engage with transient NaN bank (AP-NAN-01) and recover after reset.
+    h.sim.ap = false;
+    h.vars['AUTOPILOT MASTER'] = 0;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 0;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, false);
+
+    h.clearWrites();
+    h.sim.bank = NaN;
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    h.sim.bank = 0;
+    h.tick(501);
+    assert.equal(h.selector._guidanceActive, true);
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0, 'stays unengaged after transient NaN');
+    h.sim.ap = false;
+    h.vars['AUTOPILOT MASTER'] = 0;
+    h.tick(501);
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1, 'recovers after full disconnect reset');
+    recordRepro('AP-NAN-01', 'A',
+        'Confirmed across disconnect/re-engage cycle: transient NaN bank latches _guidanceActive=true and blocks engagement until next full AP+FD disconnect.');
+}
+console.log('PASS TEST-02 priority scenarios (ALT capture interrupts, FLCH IAS/Mach retention, delayed FD queue, AP disconnect/re-engage)');
+
+console.log('\nTEST-02 CLASSIFIED REPRODUCTIONS (' + t02Repros.length + '):');
+for (const r of t02Repros) console.log(`  - [${r.id}] (${r.category}) ${r.detail}`);
