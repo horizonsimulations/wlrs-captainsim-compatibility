@@ -282,6 +282,8 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
                 amberLine.setAttribute("height", singleLineHeight.toString());
                 this.groundLineSVG.appendChild(amberLine);
             }
+            // The landingBarWhite/Amber pair draws the reference once.
+            this.groundLineSVG.setAttribute("visibility", "hidden");
             this.centerSVG.appendChild(this.groundLineSVG);
             this.thousandIndicator = document.createElementNS(Avionics.SVG.NS, "g");
             this.thousandIndicator.setAttribute("id", "thousandGroup");
@@ -486,7 +488,10 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
     }
     update(_dTime) {
         let indicatedAltitude = Simplane.getAltitude();
-        let groundReference = indicatedAltitude - Simplane.getAltitudeAboveGround(true);
+        const source = SimVar.GetSimVarValue("L:B777_LANDING_REFERENCE_SOURCE", "Number");
+        const reference = source === 1 ? "L:777_FMC_ORIGIN_ELEVATION" :
+            source === 2 ? "L:777_FMC_DEST_ELEVATION" : undefined;
+        const groundReference = reference ? SimVar.GetSimVarValue(reference, "Number") : undefined;
         let baroMode = Simplane.getPressureSelectedMode(this.aircraft);
         let selectedAltitude;
         if (this.aircraft === Aircraft.AS01B || this.aircraft === Aircraft.B777) {
@@ -500,8 +505,7 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
         }
         this.updateGraduationScrolling(indicatedAltitude);
         this.updateCursorScrolling(indicatedAltitude);
-        this.updateGroundReference(indicatedAltitude, groundReference, _dTime);
-        this.updateLandingAltitudeBar(indicatedAltitude);
+        this.updateLandingReference(indicatedAltitude, groundReference);
         this.updateTargetAltitude(indicatedAltitude, selectedAltitude, baroMode);
         this.updateBaroPressure(baroMode);
         this.updateMtrs(indicatedAltitude, selectedAltitude);
@@ -651,6 +655,18 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
         let posY = _top + _height * 0.5 + deltaSVG;
         return posY;
     }
+    updateLandingReference(currentAltitude, elevation) {
+        // FCOM 10.10.16-17 and SP.11.2. Both markings use the same fixed
+        // airport elevation. Neither substitutes terrain for missing FMC data.
+        const valid = Number.isFinite(currentAltitude) && Number.isFinite(elevation) && elevation !== -1;
+        if (!valid) {
+            if (this.groundRibbonSVG) this.groundRibbonSVG.setAttribute("visibility", "hidden");
+            this.setLandingBarVisible(false);
+            return;
+        }
+        this.updateGroundReference(currentAltitude, elevation);
+        this.updateLandingAltitudeBar(currentAltitude);
+    }
     updateLandingAltitudeBar(currentAltitude) {
         // HS-DISP: shown in flight below 2,500 ft RA with gear down or flaps out (approach).
         // Landing altitude is approximated by the terrain under the aircraft (smoothed ground reference),
@@ -658,15 +674,15 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
         if (!this.landingBarWhite || !this.landingBarAmber)
             return;
         // Cheapest checks first: the gear and flap SimVars are read only in flight below 2,500 ft RA.
-        const show = !Simplane.getIsGrounded() && !(Simplane.getAltitudeAboveGround() > 2500) &&
-            (SimVar.GetSimVarValue("GEAR HANDLE POSITION", "bool") || SimVar.GetSimVarValue("TRAILING EDGE FLAPS LEFT ANGLE", "degrees") > 0);
+        // DISP-04 supersedes the earlier terrain and gear/flap approximation above.
+        const landAlt = this.groundReference;
+        const yTop = this.valueToSvg(currentAltitude, landAlt + 1000);
+        const yBot = this.valueToSvg(currentAltitude, landAlt);
+        const show = yTop <= this.refHeight && yBot >= 0;
         this.setLandingBarVisible(show);
         if (!show)
             return;
-        const landAlt = this.groundReference;
-        const yTop = this.valueToSvg(currentAltitude, landAlt + 1000);
         const yMid = this.valueToSvg(currentAltitude, landAlt + 500);
-        const yBot = this.valueToSvg(currentAltitude, landAlt);
         this.landingBarWhite.setAttribute("y", yTop.toFixed(1));
         this.landingBarWhite.setAttribute("height", Math.max(0, yMid - yTop).toFixed(1));
         this.landingBarAmber.setAttribute("y", yMid.toFixed(1));
@@ -674,15 +690,15 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
     }
     setLandingBarVisible(visible) {
         // HS-DISP: visibility is written only on change.
-        if (this.landingBarVisible === visible)
+        if (!this.landingBarWhite || !this.landingBarAmber || this.landingBarVisible === visible)
             return;
         this.landingBarVisible = visible;
         const value = visible ? "visible" : "hidden";
         this.landingBarWhite.setAttribute("visibility", value);
         this.landingBarAmber.setAttribute("visibility", value);
     }
-    updateGroundReference(currentAltitude, groundReference, _dTime) {
-        this.groundReference = Utils.SmoothPow(this.groundReference, groundReference, 1.2, _dTime / 1000);
+    updateGroundReference(currentAltitude, groundReference) {
+        this.groundReference = groundReference;
         let currentY = this.valueToSvg(currentAltitude, this.groundReference);
         if (this.groundRibbonSVG && this.groundRibbonSVGShape) {
             let rectHeight = (this.refHeight - currentY - this.borderSize);
@@ -694,15 +710,6 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
             }
             else {
                 this.groundRibbonSVG.setAttribute("visibility", "hidden");
-            }
-        }
-        if (this.groundLineSVG) {
-            if (currentY > 0) {
-                this.groundLineSVG.setAttribute("visibility", "visible");
-                this.groundLineSVG.setAttribute("y", (currentY - this.groundLineSVGHeight).toString());
-            }
-            else {
-                this.groundLineSVG.setAttribute("visibility", "hidden");
             }
         }
     }
