@@ -26,8 +26,9 @@ Grok Build 4.7 has joined the team in Cursor. Copilot in VS Code is joining next
 | TOGA-01 | Codex and pilot | Installed, live test pending | Compare switch-to-THR REF delay, lever travel and engine spool. Also check SPD and approach for oscillations. |
 | PKG-01 | Codex | Verifier implemented and tested | Refresh STAT metadata during integration before the next install. |
 | TEST-01 | AntiGravity | Local commit `2ea1bd9` | Codex to triage the 11 findings reported by the extended guidance tests. |
-| DISP-01 | Claude | STAT committed locally in `9a668d2` | Review before integration. Live checks and ND review remain open. |
-| MAP-01 | Grok Build 4.7 via Cursor | Assigned | Document the FD, FLCH and TO/GA control paths and flag competing commands. |
+| DISP-01 | Claude → Codex | Claude finished STAT and the ND review. Local commit `9a668d2` | Codex owns STAT paging, integration and pilot checks. |
+| DISP-02 | Claude | Next assignment | Correct misleading AIR duct pressure and zone temperature indications. |
+| MAP-01 | Grok Build 4.7 via Cursor | Small read-only task | Check the secondary external-power indication in one ELEC file. Return at most six lines in chat. |
 | REF-01 | Copilot in VS Code | Reserved pending onboarding | Audit B77W file references and load order. Report findings to Codex. |
 
 ### Assignments for the next work session
@@ -37,6 +38,8 @@ Each contributor reads this plan and the flight-test handoff first. Report the t
 **Codex — integration, guidance and PKG-01**
 
 - Own the pending FD, FLCH and TO/GA investigations, shared cockpit XML, FMA, AP and FMC logic. Review pilot evidence before further tuning. Preserve the independent throttle-rate rollback.
+- Follow up on Claude's DISP-01 handoff. In `EICAS/B777_EICAS.js`, check repeated STAT presses against `showNextStatusPage()`. Test a single page, seven messages across two pages, blank after the last page, re-entry at page one and unchanged behavior on other pages. Regenerate package metadata at integration.
+- Codex takes the broader control-path audit and the 11 guidance findings. Prioritize reproductions over broad scans. Track the 15 reported display issues separately, starting with AIR data validity, landing altitude, the second external power source and hydraulic pressure consistency. Keep the ND trend vector proposal queued until the data issues are addressed.
 - Run the [read-only verifier](scripts/verify-b77w-package.cjs) from the repository root with Node.js 18 or newer. The second command takes the installed mod folder itself. Replace the example path and use the aircraft commit actually deployed.
 
 ```sh
@@ -55,16 +58,15 @@ node scripts/test-b77w-package.cjs
 - From each initial FD state (neither, left, right, both), exercise each cockpit switch. From off, expect FD 1 on. Otherwise expect all active channels off. Check both animation targets, shared guidance, indexed hardware inputs and duplicate commands. AP must retain its modes when the last FD turns off. With AP off, release guidance only when the last FD turns off.
 - Next add climb and descent capture, changed MCP targets during capture and drift correction. Return a reproducible failing case to Codex if behavior differs. Keep runtime fixes separate. Record which animation, timing and handling checks still need MSFS.
 
-**Claude — DISP-01**
+**Claude — DISP-02**
 
-- Own only `EICAS/Pages/B777_LowerEICAS_Stat.js`, `.html` and `.css` under the B77W instrument directory. Trace crew oxygen and status indications to documented sources. For each proposed field report the source, units, validity and unavailable behavior. Flag missing data for systems work.
-- Verify valid readings respond to changes and invalid data cannot masquerade as a live normal reading. Check status appearance and clearing, electrical power transitions and page re-entry. Review ND position trend support read-only and return the proposed files before starting ND changes. Preserve existing PFD and EICAS work.
+- Own only `EICAS/Pages/B777_LowerEICAS_AIR.js`, `.html` and `.css` for this task. Trace pressure and temperature sources. Use supported data where available. If a reading cannot be supported, show the documented unavailable state. Preserve tested valve, pack and bleed behavior and all original comments.
+- Check valid zero, missing and non-finite inputs, APU-only and engine bleed configurations, power loss and page re-entry. Report source names, units, limitations and offline results. Keep other display work separate.
 
 **Grok Build 4.7 in Cursor — MAP-01**
 
-- Edit only [docs/b777-simvars.md](docs/b777-simvars.md). Trace cockpit and external inputs through XML, FMC, selector, native feedback and displayed output for FD, FLCH and TO/GA. Include exact names, units, slot or engine index, writers, readers, trigger conditions and source paths.
-- Distinguish toggle events from explicit commands. Identify duplicate writers, delayed feedback and unresolved behavior, with a reproduction idea for each. Codex will cross-check one complete path per feature against source. No runtime edits or deployment.
-- After those paths, extend coverage to AP engagement, heading, V/S, altitude capture, LNAV and VNAV. Separate confirmed faults from hypotheses.
+- This replaces the earlier full inventory assignment. Read only the external-power section of `EICAS/Pages/B777_LowerEICAS_ELEC.js`. Give line numbers for the inputs driving secondary AVAIL and the secondary tie line. Report whether either reads source 2. Limit the conclusion to this page.
+- Use the chat reply as the handoff. Skip the general onboarding reads, tests and Git steps for this small lookup. No edits, online research or follow-up scans. Codex owns [the signal inventory](docs/b777-simvars.md) going forward.
 
 **Copilot in VS Code — REF-01, pending onboarding**
 
