@@ -97,6 +97,7 @@
      */
     this._eventQueue = [];
     this._guidanceActive = false;
+    this._basicModesPending = false;
     this._headingRolloutPending = false;
 
     /** The current states of the input data. */
@@ -199,6 +200,10 @@
    * Geneates events from the changing of input data from various sources.
    */
   generateInputDataEvents() {
+    // A failed first sample produces no new AP/FD edge when it recovers.
+    if (this._basicModesPending && !this._eventQueue.includes(NavModeEvent.AP_CHANGED)) {
+      this.queueEvent(NavModeEvent.AP_CHANGED);
+    }
     for (var key in this._inputDataStates) {
       const event = this._inputDataStates[key].updateState();
 
@@ -295,6 +300,7 @@
    * Handles when the autopilot turns on or off.
    */
   handleAPChanged() {
+    this._basicModesPending = false;
     const apOn = this._inputDataStates.autopilot.state;
     const fdOn = this._inputDataStates.directors.state;
     const grounded = this._inputDataStates.grounded.state;
@@ -312,7 +318,6 @@
       return;
     }
     if (this._guidanceActive) return;
-    this._guidanceActive = true;
     if (grounded) {
       const selected = this._inputDataStates.selectedAlt1.state;
       const indicated = SimVar.GetSimVarValue("INDICATED ALTITUDE:1", "feet");
@@ -322,8 +327,12 @@
       this.pressureAltitudeTarget = hold ? indicated : undefined;
       SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", hold ? 1 : 0);
     } else if (this.currentVerticalActiveState !== VerticalNavModeState.GA) {
-      this.engageBasicFlightModes();
+      if (!this.engageBasicFlightModes()) {
+        this._basicModesPending = true;
+        return;
+      }
     }
+    this._guidanceActive = true;
   }
 
   flightDirectorsActive() {
@@ -332,10 +341,12 @@
   }
 
   engageBasicFlightModes() {
-    const bank = SimVar.GetSimVarValue("PLANE BANK DEGREES", "radians") * Avionics.Utils.RAD2DEG;
+    const radians = SimVar.GetSimVarValue("PLANE BANK DEGREES", "radians");
+    if (!Number.isFinite(radians)) return false;
+    const bank = radians * Avionics.Utils.RAD2DEG;
     const heading = Simplane.getHeadingMagnetic();
     const verticalSpeed = Simplane.getVerticalSpeed();
-    if (!Number.isFinite(bank) || !Number.isFinite(heading) || !Number.isFinite(verticalSpeed)) return;
+    if (!Number.isFinite(bank) || !Number.isFinite(heading) || !Number.isFinite(verticalSpeed)) return false;
 
     this.vnavOff();
     this.cancelLnavForHeading();
@@ -365,6 +376,7 @@
     SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 0);
     SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
     SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
+    return true;
   }
 
   /**

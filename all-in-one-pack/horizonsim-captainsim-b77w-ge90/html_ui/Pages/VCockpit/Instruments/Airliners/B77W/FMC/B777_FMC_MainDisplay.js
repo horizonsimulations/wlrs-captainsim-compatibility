@@ -1285,6 +1285,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
     }
 
     handleTogaMode() {
+        // A default TO state during an invalid airborne initialization is not a takeoff command.
+        if (this._navModeSelector._basicModesPending) return;
         if (Simplane.getIsGrounded()) return;
         let vSpeed = Simplane.getVerticalSpeed();
         if (vSpeed > 900) {

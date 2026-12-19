@@ -1743,7 +1743,8 @@ for (const mode of ['TO', 'GA']) {
     h.sim.bank = 0;
     h.tick(501);
     assert.equal(h.selector._guidanceActive, true);
-    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 0, 'stays unengaged after transient NaN');
+    assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1, 'recovers on first valid sample');
+    h.clearWrites();
     h.sim.ap = false;
     h.vars['AUTOPILOT MASTER'] = 0;
     h.tick(501);
@@ -1751,8 +1752,7 @@ for (const mode of ['TO', 'GA']) {
     h.vars['AUTOPILOT MASTER'] = 1;
     h.tick(501);
     assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1, 'recovers after full disconnect reset');
-    recordRepro('AP-NAN-01', 'A',
-        'Confirmed across disconnect/re-engage cycle: transient NaN bank latches _guidanceActive=true and blocks engagement until next full AP+FD disconnect.');
+    assert.equal(h.selector._guidanceActive, true);
 }
 console.log('PASS TEST-02 priority scenarios (ALT capture interrupts, FLCH IAS/Mach retention, delayed FD queue, AP disconnect/re-engage)');
 
@@ -2141,6 +2141,7 @@ for (const cfg of [
 
     const state = t03StateSnapshot(h);
     const cmds = t03CmdCounts(h);
+    assert.equal(cmds.flcOn, 0, cfg.id + ": no unintended FLC");
     const recoveredWithoutDisconnect = cmds.vsOn === 1 && state.vert === h.V.VS && state.lat === h.L.HDGHOLD;
 
     // Verify full disconnect + re-engage still recovers cleanly as fallback.
