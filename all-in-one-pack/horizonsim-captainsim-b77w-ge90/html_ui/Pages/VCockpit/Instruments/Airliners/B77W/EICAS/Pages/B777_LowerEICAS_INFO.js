@@ -72,9 +72,14 @@ var B777_LowerEICAS_INFO;
                 this.setText("VIB_" + i, fmt(vib, 1), vib > 4);
                 this.setText("HRS_" + i, fmt(hrs, 1));
             }
+            // HS-DISP: HYD-01. Columns L, C, R (HYD_1..3) show the modeled system pressures that HYD, STAT
+            // and the HYD PRESS SYS cautions use (L:B777_HYD_PRESS_L/C/R, written by HorizonSimBase.updateHydraulics).
+            // The raw HYDRAULIC PRESSURE:n indices are single legacy pumps (2 = R engine, 3 = C1), not systems.
+            // Zero is a valid pressure. Amber below 2600 psi, the panel.xml HYD PRESS SYS caution limit.
+            const hydSides = ["L", "C", "R"];
             for (let i = 1; i <= 3; i++) {
-                const p = SimVar.GetSimVarValue("HYDRAULIC PRESSURE:" + i, "psi");
-                this.setText("HYD_" + i, finite(p) ? (Math.round(p / 10) * 10).toFixed(0) : DASHES, finite(p) && p < 1200);
+                const p = SimVar.GetSimVarValue("L:B777_HYD_PRESS_" + hydSides[i - 1], "psi");
+                this.setText("HYD_" + i, finite(p) ? (Math.round(p / 10) * 10).toFixed(0) : DASHES, finite(p) && p < 2600);
             }
             this.setText("APU_RPM", fmt(SimVar.GetSimVarValue("APU PCT RPM", "percent"), 0));
             for (let i = 1; i <= 2; i++) {
