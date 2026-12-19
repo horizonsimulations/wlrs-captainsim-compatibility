@@ -7,11 +7,11 @@
 | Item | State |
 | --- | --- |
 | Testing branch | `Reworked-AP-Logic` |
-| Last verified Community install | `2649870`, 366 files verified, awaiting pilot test |
+| Last verified Community install | Version `0.9` at `b74f922`, 366 files verified, awaiting pilot test |
 | Known good qualities to preserve | Earlier runway starts, manual handling and in-flight displays |
-| Recent changes | AP-11 and AP-12 through `7a89573`, PFD and EICAS through `ce6d25e`, linked cockpit FD controls in `af463d1` |
+| Recent changes | AP-15 `52e7d2a`, AP-13 `c0525c5`, AP-14 `7ef92c8`, ELEC/INFO/STAT through `2aa701b`, landing guards `6da569e` |
 | Protected reference | `codex/b77w-pre-ap-backup` at `d5a36a8`. Compare with `git diff` or `git show`. Never advance it. |
-| Local work | A local manifest version edit to `0.9` was left uncommitted. The installed commit uses `0.7.0`. Check again before packaging. |
+| Previous verified build | `2649870` backed up under MSFS LocalCache in `B77W-Backups/Cycle03-20261219-010629/2649870` |
 
 Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b777-research-index.md). Run `git status -sb` and `git log -8 --oneline` before taking a task. Record the aircraft commit separately from later documentation commits.
 
@@ -131,6 +131,10 @@ Changes and preserved workarounds
 Offline checks passed or failed / live checks pending or confirmed
 Remaining risk / next action / rollback commit
 ```
+
+## Future features
+
+**Auto Cruise — early draft, deferred until after fixes.** Explore optional automatic climb, cruise management and automatic descent. Scope, activation, pilot override and coordination with MCP and VNAV remain open. Revisit after the existing guidance and gate-to-gate issues are resolved and flight-tested. No implementation in version 0.9.
 
 ## Architecture direction
 
