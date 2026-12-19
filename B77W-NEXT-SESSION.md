@@ -1,62 +1,49 @@
-# B77W next session — Autopilot first
+# B77W v0.9 pilot checklist
 
-## Claude and Codex handoff — FD, ground FLCH and TO/GA changes installed
+Community build `bcf4732` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
 
-**Read [plan.md](plan.md) first for current assignments, rollback points and architecture permissions.** The pilot runs MSFS. The table preserves the original reports. All three changes await live confirmation on aircraft build `2649870`.
+Start with the electrical checks at the gate. Use a separate simulator flight for failure cases. Record the first unexpected indication, switch positions, source voltages if available, and whether it repeats after a power cycle.
 
-| Priority | Pilot observation | First check on resume |
-| --- | --- | --- |
-| 1. Flight directors | FD switches do not animate and the FD does not respond. The pilot suspects the two sides may need to be linked. | Compare AP-08 (`ff06484`) with its parent `cca95de`. Trace each click from `m773_305_interior.xml` and `B777_Autopilot.xml` through the indexed FD events, native state, animation and both PFDs. Check whether Captain Sim supports independent switching before deciding to link the sides. |
-| 2. Ground FLCH | FLCH activates on the ground with the AP disengaged. The exact trigger is unknown. | Record FD and A/T state, FMA, native FLC state and MCP light before and after each input. Trace `handleFLCPressed`, `ensureFlightLevelChange`, the VNAV path and the 900 fpm TO/GA workaround in `handleTogaMode`. Preserve valid airborne FD-only guidance. |
-| 3. TO/GA response | After pressing the throttle-mounted TO/GA switch, the pilot reports that it takes too long to go up. | Separate switch animation, event delivery, thrust-lever motion and engine N1 response. Compare `handleTogaChanged` and `activateThrustRefMode` before and after AP-12. Check the order of A/T arming, TO/GA and thrust commands. Check the later 80 kt HOLD transition separately. |
+## Electrical checks
 
-### Build and coordination
+1. Cold start and battery only. No spurious ISLN during initialization. Test loss and restoration of display power.
+2. Secondary only, primary only, both, APU only and source transfers. Check source boxes separately from continuity and bus power. Verify the APU battery charger cannot bridge the two feeds.
+3. Exercise AUTO/AUTO, left isolated, right isolated and both isolated. Include a powered but isolated main, a dead opposite main and normal AUTO separation with independent sources. No green connection across an open breaker. No false amber merely because both generators are running.
+4. Repeat with one engine generator, both, one lost and then restored. Check measured main voltages and overhead lights against ELEC. Record any difference between the native wiring and FCOM source priority.
+5. Return to gate power, shut down, then repeat on a second leg. Verify no stale indications or repeated toggle events. Live tests belong to the pilot.
 
-- Codex installed `2649870` and verified 366 files. It includes the display changes through `ce6d25e`, linked FD controls from `af463d1`, ground FLCH inhibition and faster TO/GA handling. Run `node scripts/test-b77w-guidance.cjs` before changing guidance. Confirm the installed revision before each test.
-- Pre-AP and the installed CS 1.4 interior both used FD 1 for both switches. The new cockpit click toggles FD 1 from off and clears whichever channels are active from on. Both animations follow the same combined state as the shared PFD. The indexed inputs remain available for hardware. Test both switches and external inputs separately.
-- Preserve original comments, external mappings and tested workarounds. Architecture changes, moves and splits are authorized under the coordination rules in [plan.md](plan.md).
-- Start with a read-only comparison. Use `docs/b777-research-index.md`, the pilot's LATAM FCOM (`25610915.pdf`, Automatic Flight, PDF pp. 597–605 and 627–630) and the MSFS SDK. Document observations separately from suspected causes.
+**Cycle 04 focus** — With an engine supplying its own main, select that side’s BUS TIE off. Allow one second for feedback. Look for amber ISLN on that side, a gap at the breaker and no green path through it. Check the opposite side independently. Repeat with primary external power and the right tie off. The right main can remain powered. Confirm the APU battery charges from one feed at a time and both release during start.
 
-## Flight-test handoff
+## Gate-to-gate flight
 
-The earlier baseline had a good runway start, normal manual flight, good in-flight handling and working displays. Preserve those results. The latest AP findings are listed above.
+**DISP-04 follow-up** — Choose airports at different elevations. Check that partial route entry does not freeze the CDU. The PFD bar and crosshatching should use the departure reference first and the active arrival runway on final, steady over uneven terrain. Verify MOD changes do not affect the tape before EXEC and a diversion clears the previous runway selection. Check that radio altitude and minimums still respond to terrain.
 
-The runway screenshot shows center and right hydraulic pressures near 3,000 PSI. The left reading is obscured. EICAS shows FUEL IN CENTER with about 1,600 kg in the center tank. Check the pump switches and FCOM advisory conditions before treating this as a fault.
+The FMC approximates the changeover using direct distance from departure and half the direct airport distance, capped at 400 NM. It selects the destination on approach. Without a selected runway it uses the first valid runway elevation as an airport estimate. Without elevation data it hides both markings. The AIR pressurization target remains separate. The shared source selector `L:B777_LANDING_REFERENCE_SOURCE` uses 0 for unavailable, 1 for origin and 2 for destination.
 
-Cold-and-dark startup, electrical transfers, APU battery charging, ADIRU alignment, SimBrief import and fueling still need live testing. Offline checks passed before installation.
+Use a familiar short route with a runway departure, a level-off, an arrival and an ILS. Start at a gate with the engines off. Record the installed revision, airport, weight and input hardware. For unexpected behavior save about ten seconds either side of the event showing MCP, PFD, FMA and engines.
 
-## 1. Trace and reproduce the autopilot problem
+1. **Power up** — Battery, primary and secondary external power separately if available, then APU. Check SEC on the left and PRI on the right. Match AVAIL and ON to overhead switches. Check STAT, AIR, ELEC and HYD after source transfers.
+2. **Prepare** — Align the ADIRU, import SimBrief, cross-check route, departure, payload, fuel, performance and takeoff speeds. Check linked FD switches and bars. Confirm arming LNAV/VNAV survives a ground FLCH press.
+3. **Start and taxi** — Start each engine and remove ground/APU power as applicable. Compare left, center and right pressures on INFO, HYD and STAT. Check generator lines and the absence of spurious active FLCH.
+4. **Take off** — Observe TO/GA response, HOLD near 80 kt and FD guidance after rotation. Engage AP when appropriate. Verify handoff to climb guidance and preserve the pilot's speed window.
+5. **Level off** — Test normal capture first. On a separate departure with TO still active, raise the selected altitude from 5,000 to 10,000 ft during capture. Check for renewed climb, correct FMA and no repeated TO/GA. Test PTCH breakout and ALT HOLD selection. Repeat a capture in descent.
+6. **Cruise and arrival** — Check IAS/Mach changes, LNAV turns, VNAV constraints, FLCH descent, localizer and glide slope capture. On a separate go-around repeat the raised-altitude test. Confirm thrust remains available and no old touchdown command fires.
+7. **Land and secure** — Compare an A/T approach with manual thrust on a second run. Verify no forced idle with A/T disarmed, reverse available after touchdown, normal taxi thrust and no FLCH reactivation. Transfer to gate power, shut down engines, check pressure decay and source changes, then secure the aircraft. Re-power briefly to check for stale modes and page state.
 
-- [ ] Trace MCP inputs through cockpit bindings, FMC and flight director logic to MSFS autopilot commands. Follow the resulting mode indications back to the PFD flight mode annunciator (FMA).
-- [ ] Identify which code writes each target and mode. Check for duplicate commands, repeated toggles, unit mismatches and native MSFS logic overriding custom commands.
-- [ ] Compare expected mode transitions against the LATAM 777 FCOM and event behavior against the official MSFS SDK. Check why existing workarounds were added before changing them.
-- [ ] Reproduce the first failure with one mode at a time. Record flight phase, altitude, airspeed, selected targets, active and armed FMA modes, pilot input, expected response and actual response. Capture the MCP and PFD together if possible.
-- [ ] Check AP engagement and disconnect, flight directors, heading select and hold, bank limits, V/S, FLCH, altitude capture and hold. Watch for oscillation, unexpected turns or pitch changes.
+Exercise `node scripts/test-b77w-guidance.cjs --strict` and `node scripts/test-b77w-turnaround.cjs` offline. The latter drives display handlers with simulated inputs. It cannot validate aircraft physics, power wiring or the rendered cockpit.
 
-Fix the first confirmed fault in place. Repeat the same test and verify that disconnect returns control cleanly to the pilot before moving to coupled modes.
+The TO/GA breakout behavior is a simulator design choice pending pilot feedback. An upward target inside the capture range stays on the taper. A higher target outside it uses FLCH. A target at or below current altitude selects present altitude hold. The available manual text did not establish those exact transitions. Record external FD timing and verify the landing reference on both sides.
 
-## 2. Check autothrottle and navigation
+## Guidance checks
 
-- [ ] Test speed and Mach selection, thrust transitions and interaction with pitch modes.
-- [ ] Test LNAV interception, turns and waypoint sequencing.
-- [ ] Test VNAV climb, cruise and descent, including altitude and speed restrictions.
-- [ ] Verify armed and active FMA indications against aircraft behavior at each transition.
+1. **FD-01** — With AP off and MCP altitude well above the runway, start with both FDs off. Click left on, right off, right on, left off. Each click should move both switches once. Check shared PFD bars and FLT DIR, then repeat with the AP engaged in flight. Switching off the FD indication should leave an engaged AP flying its modes. Test external FD 1 and FD 2 inputs if available.
+2. **FLCH-01** — Capture a runway start before touching the MCP. Repeat cold and dark. Record AP, FD 1/2, A/T, IAS, vertical speed, ground flag, MCP altitude, native FLC, FLCH light and FMA after each FD, VNAV and TO/GA input. Separate spontaneous activation from an intentional FLCH press. Verify airborne FD-only FLCH remains usable.
+3. **TOGA-01** — From a stabilized runway start, record switch animation, input time, A/T armed and active states, THR REF, both lever positions, target N1 and actual N1. Compare cockpit and hardware activation. Check HOLD at 80 kt separately. Check FLCH below and above 900 fpm, altitude capture and descent HOLD at idle.
 
-## 3. Check approach and landing
+Use a short recording showing MCP, PFD and engine indications when possible. For intermittent symptoms, record successful runs as well as failures. If an input fails, isolate it before combining modes.
 
-- [ ] Test APP arming, localizer and glideslope capture, and ILS tracking.
-- [ ] Check autoland where supported, then test TO/GA and go-around transitions separately.
+## Evidence to bring back
 
-## 4. Run regression tests
+Send the installed commit, start type, route, weight, exact sequence, expected result and observed result. A short clip showing the overhead and ELEC or the MCP and FMA is useful. Separate a switch that does not animate from a switch that does not change its system.
 
-- [ ] Repeat the runway start and manual handling checks with AP disconnected.
-- [ ] Start cold and dark. Check battery and external power, APU start and charging, generator transfers, ADIRU alignment, engine starts and hydraulic pump operation.
-- [ ] Compare SimBrief route, payload and block fuel with the FMC. Test manual fuel entry, KG/LBS conversion, START/STOP and tank distribution.
-- [ ] Fly gate to gate through shutdown. Record unexpected warnings, runtime errors, freezes or performance changes.
-
-## Project constraints
-
-- Edit only the B77W project under `all-in-one-pack/horizonsim-captainsim-b77w-ge90` for aircraft changes.
-- Keep every original comment with its logic when moving or splitting files. Keep structural changes separate from behavior fixes.
-- Prioritize logic and stability. Leave the Captain Sim base installation untouched.
-- The pilot runs live MSFS tests. Keep offline results separate from pilot-confirmed results and identify which build was tested.
+The earlier runway start, manual handling and in-flight displays were good. The old runway screenshot showed FUEL IN CENTER with about 1,600 kg in the center tank. Record pump positions before classifying it as a fault.
