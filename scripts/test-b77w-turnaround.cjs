@@ -36,6 +36,10 @@ elec.init();
 info.init();
 function power(battery, primary, secondary, apu, engines) {
     vars['ELECTRICAL BATTERY VOLTAGE:1'] = battery;
+    const powered = apu || engines > 0 || primary === 2 || secondary === 2;
+    for (const bus of [1, 4, 5]) vars['ELECTRICAL MAIN BUS VOLTAGE:' + bus] = powered ? 28 : 0;
+    vars['L:XMLVAR_BusLeftToMain_Connected'] = vars['L:XMLVAR_BusRightToMain_Connected'] = 1;
+    vars['L:B777_BUS_TIE_L_STATUS'] = vars['L:B777_BUS_TIE_R_STATUS'] = 1;
     for (const [i, status] of [[1, primary], [2, secondary]]) {
         vars['EXTERNAL POWER AVAILABLE:' + i] = status > 0;
         vars['EXTERNAL POWER ON:' + i] = status === 2;
@@ -582,6 +586,12 @@ console.log('PASS TEST-04 Part 1 electrical source matrix (19 scenarios)');
     // Verify note on external power ON with dead main bus (no voltage check on source box/drop).
     const f = createElecFixture();
     f.setState({ batt1: 24, priAvail: true, priOn: true, bus1V: 0, bus4V: 0, bus5V: 0, connL: 0, connR: 0 });
+    assert.equal(f.has('priExt'), true);
+    assert.equal(f.has('priExtToTie'), false);
+    assert.equal(f.has('tieBus'), false);
+    f.setState({ priAvail: true, priOn: true, bus5V: 28, rightAuto: false, connR: 0 });
+    assert.equal(f.has('priExtToTie'), true, "primary feeds right main despite open tie");
+    assert.equal(f.has('rightTieArm'), false);
     t04Record('ELEC-EXT-NO-VOLT-CHECK', 'INFO', true,
         'Record whether extPower() should require bus voltage >= 26 V or follow switch/AVAIL state alone',
         `priExt=${f.has('priExt')}, priExtToTie=${f.has('priExtToTie')}, tieBus=${f.has('tieBus')}, leftBTB=${f.has('leftBTB')}, rightBTB=${f.has('rightBTB')}`);

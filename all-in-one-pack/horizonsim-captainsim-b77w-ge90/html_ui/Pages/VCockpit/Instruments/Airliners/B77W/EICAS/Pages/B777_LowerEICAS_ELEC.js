@@ -82,7 +82,9 @@ var B777_LowerEICAS_ELEC;
 			const line = side === "left" ? "#leftGenToLeftMain" : "#rightGenToRightMain";
 			this.querySelector("#" + side + "Gen").style.stroke = online ? "lime" : "white";
 			this.querySelector("#" + side + "Main").style.stroke = powered ? "lime" : "white";
-			this.querySelector(line).style.stroke = online && powered ? "lime" : "white";
+			const feed = this.querySelector(line);
+			feed.style.stroke = online && powered ? "lime" : "white";
+			feed.style.strokeWidth = online && powered ? "4px" : "2px";
 		}
 
 		// HS-DISP: tie bus, bus tie breakers (auto mode, closed whenever the tie bus is energised),
@@ -107,6 +109,7 @@ var B777_LowerEICAS_ELEC;
 			this.cls(side + "BTB", "Closed", closed && !conducting);
 			this.cls(side + "BTB", "Isolated", isolated);
 			this.cls(side + "Isln", "Isolated", isolated);
+			return conducting;
 		}
 		updateDistribution() {
 			const v = (n) => SimVar.GetSimVarValue(n, "volts");
@@ -124,12 +127,12 @@ var B777_LowerEICAS_ELEC;
 			// A breaker shows closed only when its main bus has power. The tie logic above is unchanged.
 			// ELEC-02B supersedes the source-count inference above. Only measured
 			// bus voltage lights the center, and each drop needs its own connection.
-			this.updateTie("left", lMain, tieFed);
+			const leftConducting = this.updateTie("left", lMain, tieFed);
 			this.updateTie("right", rMain, tieFed);
 			this.cls("tieBus", "On", tieFed);
-			this.cls("apuToTie", "On", apuGen);
-			this.cls("priExtToTie", "On", priExt.on);
-			this.cls("secExtToTie", "On", secExt.on);
+			this.cls("apuToTie", "On", apuGen && tieFed);
+			this.cls("priExtToTie", "On", priExt.on && rMain);
+			this.cls("secExtToTie", "On", secExt.on && leftConducting);
 			this.cls("priExt", "On", priExt.on);
 			this.cls("priExt", "Avail", priExt.avail);
 			this.cls("secExt", "On", secExt.on);
