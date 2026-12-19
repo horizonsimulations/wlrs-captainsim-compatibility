@@ -14,7 +14,7 @@ var B777_LowerEICAS_ELEC;
 		}
 		init() {
 			this.isInitialised = true;
-
+			this.distCache = {}; // HS-DISP: distribution element lookups, refreshed when init() runs again
 			
 
 		}
@@ -70,9 +70,9 @@ var B777_LowerEICAS_ELEC;
 		// HS-DISP: tie bus, bus tie breakers (auto mode, closed whenever the tie bus is energised),
 		// external power, transfer and DC bus status. Bus names are green when powered, amber when not.
 		cls(id, name, on) {
-			const e = this.querySelector("#" + id);
-			if (e)
-				e.classList.toggle(name, on);
+			const e = this.distCache[id] || (this.distCache[id] = this.querySelector("#" + id));
+			if (e && e.classList.contains(name) !== !!on) // SimVar Bools arrive as 0/1
+				e.classList.toggle(name, !!on);
 		}
 		updateDistribution() {
 			const v = (n) => SimVar.GetSimVarValue(n, "volts");

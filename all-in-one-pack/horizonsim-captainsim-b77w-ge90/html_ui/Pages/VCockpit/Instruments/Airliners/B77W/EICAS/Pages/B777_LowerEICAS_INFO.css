@@ -5,6 +5,7 @@
   --eicasBlue: #00b7ff;
   --eicasGreen: green;
   --eicasOrange: #db7200;
+  --eicasAmber: #FFB000; /* HS-DISP: amber used by the HS-DISP additions below (same value as AIR) */
   --eicasRed: red;
   --eicasMagenta: #D570FF; }
   :root text {
@@ -34,4 +35,4 @@ b777-lower-eicas-info #MaintPage text { fill: white; font-size: 19px; }
 b777-lower-eicas-info #MaintPage text.Title { font-size: 22px; }
 b777-lower-eicas-info #MaintPage text.Head { fill: white; font-size: 18px; text-decoration: underline; }
 b777-lower-eicas-info #MaintPage text.Label { fill: var(--eicasBlue); font-size: 16px; }
-b777-lower-eicas-info #MaintPage text.Amber { fill: #FFB000; }
+b777-lower-eicas-info #MaintPage text.Amber { fill: var(--eicasAmber); }

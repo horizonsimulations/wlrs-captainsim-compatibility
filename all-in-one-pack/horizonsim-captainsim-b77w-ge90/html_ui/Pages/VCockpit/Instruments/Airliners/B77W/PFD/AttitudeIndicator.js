@@ -3,7 +3,8 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
         super();
         this.attitude_pitch_grads = [];
         this.radioAltitudeColorOk = "white";
-        this.radioAltitudeColorBad = "#FFB000"; // HS-DISP: amber below RADIO minimums
+        this.hsAmberColor = "#FFB000"; // HS-DISP: the one amber value used by this file
+        this.radioAltitudeColorBad = this.hsAmberColor; // HS-DISP: amber below RADIO minimums
         this.radioAltitudeColorLimit = 0;
         this.radioAltitudeRotate = false;
         this.radioAltitudeValue = 0;
@@ -501,7 +502,7 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
             this.slipSkidTriangle.setAttribute("transform", "rotate(" + this.bankAngle + ", 0, 0)");
         // HS-DISP: bank pointer and slip/skid indicator turn amber at 35 deg bank or more (real 777)
         if (this.slipSkidTriangle && this.slipSkid) {
-            const bankColor = (Math.abs(this.rawBankAngle || 0) >= 35) ? "#FFB000" : "white";
+            const bankColor = (Math.abs(this.rawBankAngle || 0) >= 35) ? this.hsAmberColor : "white";
             if (bankColor !== this.lastBankColor) {
                 this.lastBankColor = bankColor;
                 this.slipSkidTriangle.setAttribute("stroke", bankColor);
@@ -595,13 +596,6 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
     
     updateRadioAltitude(_dt) {
         let val = Math.floor(this.radioAltitudeValue);
-        // HS-DISP: RA digits turn amber below the RADIO minimum (BARO mode keeps white)
-        if (Simplane.getMinimumReferenceMode() === MinimumReferenceMode.RADIO) {
-            this.radioAltitudeColorLimit = Math.max(SimVar.GetSimVarValue("L:B777_MINIMUMS_VALUE", "feet") || 0, 0);
-        } else {
-            this.radioAltitudeColorLimit = 0;
-            this.radioAltitude.setAttribute("fill", this.radioAltitudeColorOk);
-        }
         var xyz = Simplane.getOrientationAxis();
         if ((val <= 2500) && (Math.abs(xyz.bank) < Math.PI * 0.35)) {
             this.radioRefreshTimer -= _dt / 1000;
@@ -618,18 +612,33 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
                     }     
                 }
                 this.radioAltitude.textContent = (textVal * Math.sign(val)).toString(); 
+                // HS-DISP: RA digits turn amber below the RADIO minimum (BARO mode keeps white).
+                // Evaluated with the 0.15 s digit refresh, and only while the RA is shown.
+                if (Simplane.getMinimumReferenceMode() === MinimumReferenceMode.RADIO)
+                    this.radioAltitudeColorLimit = Math.max(SimVar.GetSimVarValue("L:B777_MINIMUMS_VALUE", "feet") || 0, 0);
+                else
+                    this.radioAltitudeColorLimit = 0;
                 if (this.radioAltitudeColorLimit > 0) {
                     if (val >= this.radioAltitudeColorLimit)
-                        this.radioAltitude.setAttribute("fill", this.radioAltitudeColorOk);
+                        this.setRadioAltitudeFill(this.radioAltitudeColorOk);
                     else
-                        this.radioAltitude.setAttribute("fill", this.radioAltitudeColorBad);
+                        this.setRadioAltitudeFill(this.radioAltitudeColorBad);
                 }
+                else
+                    this.setRadioAltitudeFill(this.radioAltitudeColorOk); // HS-DISP: BARO mode or RADIO minimum not set
                 this.radioAltitudeGroup.setAttribute("visibility", "visible");
             }
         }
         else {
             this.radioAltitudeGroup.setAttribute("visibility", "hidden");
             this.radioRefreshTimer = 0.0;
+        }
+    }
+    setRadioAltitudeFill(color) {
+        // HS-DISP: write the RA colour only when it changes. Kept on the element because construct() rebuilds it.
+        if (this.radioAltitude && this.radioAltitude.hsFill !== color) {
+            this.radioAltitude.hsFill = color;
+            this.radioAltitude.setAttribute("fill", color);
         }
     }
     updatePLI() {

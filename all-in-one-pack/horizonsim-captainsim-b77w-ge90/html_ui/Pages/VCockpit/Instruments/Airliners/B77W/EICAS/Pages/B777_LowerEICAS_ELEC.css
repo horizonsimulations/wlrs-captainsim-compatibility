@@ -7,6 +7,7 @@
   --eicasFrameBorderDarkBlue: #003444;
   --eicasGreen: lime;
   --eicasOrange: #db7200;
+  --eicasAmber: #FFB000; /* HS-DISP: amber used by the HS-DISP additions below (same value as AIR) */
   --eicasRed: red;
   --eicasYellow: rgba(255, 242, 0, 0.863);
   --eicasMagenta: #D570FF; }
@@ -72,4 +73,4 @@ b777-lower-eicas-elec #Distribution .Src.Avail { stroke: var(--eicasBlu); }
 b777-lower-eicas-elec #Distribution text.Lbl { fill: var(--eicasBlu); font-size: 15px; }
 b777-lower-eicas-elec #Distribution text.BusName { fill: white; font-size: 16px; }
 b777-lower-eicas-elec #Distribution text.BusName.On { fill: lime; }
-b777-lower-eicas-elec #Distribution text.BusName.Off { fill: #FFB000; }
+b777-lower-eicas-elec #Distribution text.BusName.Off { fill: var(--eicasAmber); }

@@ -2,6 +2,10 @@ var B777_LowerEICAS_INFO;
 (function (B777_LowerEICAS_INFO) {
     // HS-DISP: INFO key now shows a maintenance data page.
     // The old autopilot debug readout is kept: set L:B777_INFO_DEBUG to 1 to show it.
+    const DASHES = "--";
+    // Missing or non-finite SimVar values show dashes (FCOM 10.40.2), never "NaN".
+    const finite = (v) => typeof v === "number" && isFinite(v);
+    const fmt = (v, digits) => finite(v) ? v.toFixed(digits) : DASHES;
     class Display extends Airliners.EICASTemplateElement {
         constructor() {
             super();
@@ -14,7 +18,10 @@ var B777_LowerEICAS_INFO;
             TemplateElement.call(this, this.init.bind(this));
         }
         init() {
-            this.el = (id) => this.querySelector("#" + id);
+            // Lookups are cached; init() may run twice (connectedCallback and EICASPage.init).
+            this.cache = {};
+            this.el = (id) => this.cache[id] || (this.cache[id] = this.querySelector("#" + id));
+            this.debugShown = undefined;
             this.maintPage = this.el("MaintPage");
             this.debugPage = this.el("DebugPage");
             this.debug = [];
@@ -28,7 +35,8 @@ var B777_LowerEICAS_INFO;
                 return;
             if (t.textContent !== text)
                 t.textContent = text;
-            t.classList.toggle("Amber", amber);
+            if (t.classList.contains("Amber") !== amber)
+                t.classList.toggle("Amber", amber);
         }
         update(_deltaTime) {
             if (!this.isInitialised)
@@ -38,8 +46,11 @@ var B777_LowerEICAS_INFO;
                 return;
             this.timer = 250;
             const debugOn = SimVar.GetSimVarValue("L:B777_INFO_DEBUG", "number") == 1;
-            this.maintPage.style.display = debugOn ? "none" : "";
-            this.debugPage.style.display = debugOn ? "" : "none";
+            if (debugOn !== this.debugShown) {
+                this.debugShown = debugOn;
+                this.maintPage.style.display = debugOn ? "none" : "";
+                this.debugPage.style.display = debugOn ? "" : "none";
+            }
             if (debugOn)
                 this.updateDebug();
             else
@@ -54,21 +65,21 @@ var B777_LowerEICAS_INFO;
                 const vib = SimVar.GetSimVarValue("ENG VIBRATION:" + i, "number");
                 const hrs = SimVar.GetSimVarValue("GENERAL ENG ELAPSED TIME:" + i, "hours");
                 const running = SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:" + i, "bool");
-                this.setText("EGT_" + i, egt.toFixed(0), egt > 1090);
-                this.setText("N2_" + i, n2.toFixed(1));
-                this.setText("OILP_" + i, oilP.toFixed(0), running && oilP < 10);
-                this.setText("OILT_" + i, oilT.toFixed(0), oilT > 165);
-                this.setText("VIB_" + i, vib.toFixed(1), vib > 4);
-                this.setText("HRS_" + i, hrs.toFixed(1));
+                this.setText("EGT_" + i, fmt(egt, 0), egt > 1090);
+                this.setText("N2_" + i, fmt(n2, 1));
+                this.setText("OILP_" + i, fmt(oilP, 0), !!running && finite(oilP) && oilP < 10);
+                this.setText("OILT_" + i, fmt(oilT, 0), oilT > 165);
+                this.setText("VIB_" + i, fmt(vib, 1), vib > 4);
+                this.setText("HRS_" + i, fmt(hrs, 1));
             }
             for (let i = 1; i <= 3; i++) {
                 const p = SimVar.GetSimVarValue("HYDRAULIC PRESSURE:" + i, "psi");
-                this.setText("HYD_" + i, (Math.round(p / 10) * 10).toFixed(0), p < 1200);
+                this.setText("HYD_" + i, finite(p) ? (Math.round(p / 10) * 10).toFixed(0) : DASHES, finite(p) && p < 1200);
             }
-            this.setText("APU_RPM", SimVar.GetSimVarValue("APU PCT RPM", "percent").toFixed(0));
+            this.setText("APU_RPM", fmt(SimVar.GetSimVarValue("APU PCT RPM", "percent"), 0));
             for (let i = 1; i <= 2; i++) {
                 const v = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:" + i, "volts");
-                this.setText("BATT_" + i, v.toFixed(0), v < 22);
+                this.setText("BATT_" + i, fmt(v, 0), finite(v) && v < 22);
             }
             const adiru = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
             const adiruText = adiru >= 2 ? "NAV" : adiru == 1 ? "ALIGN" : "OFF";

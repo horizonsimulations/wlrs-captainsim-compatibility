@@ -171,9 +171,10 @@ class Jet_PFD_HSIndicator extends HTMLElement {
         this.appendChild(this.rootSVG);
     }
     update(dTime) {
+        const minimumMode = Simplane.getMinimumReferenceMode(); // HS-DISP: read once per frame
         this.updateHeadingInstrument();
-        this.updateMinimumText(this.minimumReferenceValue, Simplane.getMinimumReferenceMode());
-        this.updateMinimumAlert(this.minimumReferenceValue, Simplane.getMinimumReferenceMode(), dTime || 0);
+        this.updateMinimumText(this.minimumReferenceValue, minimumMode);
+        this.updateMinimumAlert(this.minimumReferenceValue, minimumMode, dTime || 0);
     }
     updateHeadingInstrument() {
         if (this.rotatingGroup) {
@@ -216,26 +217,40 @@ class Jet_PFD_HSIndicator extends HTMLElement {
     updateMinimumAlert(minimumAltitude, minimumMode, dTime) {
         // HS-DISP: at minimums the label and value turn amber and flash for 3 s.
         // Reset on the ground or once the aircraft climbs 75 ft back above minimums (go-around).
-        SimVar.SetSimVarValue("L:B777_MINIMUMS_VALUE", "feet", minimumAltitude);
-        const current = (minimumMode === MinimumReferenceMode.BARO) ? Simplane.getAltitude() : Simplane.getAltitudeAboveGround();
+        // Shared with AttitudeIndicator (RA amber limit). Written only on change: both PFDs run this every frame.
+        if (minimumAltitude !== this.minsValueWritten) {
+            this.minsValueWritten = minimumAltitude;
+            SimVar.SetSimVarValue("L:B777_MINIMUMS_VALUE", "feet", minimumAltitude);
+        }
         if (this.minsAlertTimer === undefined) { this.minsAlertTimer = 0; this.minsAlerted = false; this.minsArmed = false; }
         if (Simplane.getIsGrounded()) {
             this.minsAlerted = false; this.minsArmed = false;
-        } else if (current > minimumAltitude + 75) {
-            this.minsAlerted = false; this.minsArmed = true;
-        } else if (this.minsArmed && !this.minsAlerted && current <= minimumAltitude) {
-            this.minsAlerted = true; this.minsAlertTimer = 3000;
+        } else {
+            const current = (minimumMode === MinimumReferenceMode.BARO) ? Simplane.getAltitude() : Simplane.getAltitudeAboveGround();
+            if (current > minimumAltitude + 75) {
+                this.minsAlerted = false; this.minsArmed = true;
+            } else if (this.minsArmed && !this.minsAlerted && current <= minimumAltitude) {
+                this.minsAlerted = true; this.minsAlertTimer = 3000;
+            }
         }
-        let color = this.minsAlerted ? "#FFB000" : "lime";
+        const color = this.minsAlerted ? "#FFB000" : "lime";
         let visible = true;
         if (this.minsAlertTimer > 0) {
             this.minsAlertTimer -= dTime;
             visible = (Math.floor(this.minsAlertTimer / 250) % 2) === 0;
         }
-        this.minimumReferenceValueText.setAttribute("fill", color);
-        this.minimumReferenceModeText.setAttribute("fill", color);
-        this.minimumReferenceValueText.style.opacity = visible ? "1" : "0";
-        this.minimumReferenceModeText.style.opacity = visible ? "1" : "0";
+        const opacity = visible ? "1" : "0";
+        this.setMinimumStyle(this.minimumReferenceValueText, color, opacity);
+        this.setMinimumStyle(this.minimumReferenceModeText, color, opacity);
+    }
+    setMinimumStyle(text, color, opacity) {
+        // HS-DISP: DOM writes only on change. Kept on the element because construct() rebuilds it.
+        if (text.hsFill !== color) {
+            text.hsFill = color;
+            text.setAttribute("fill", color);
+        }
+        if (text.style.opacity !== opacity)
+            text.style.opacity = opacity;
     }
     updateMinimumText(minimumAltitude, minimumMode) {
         if (minimumAltitude < -100 || Simplane.getAltitudeAboveGround() >= 10000){

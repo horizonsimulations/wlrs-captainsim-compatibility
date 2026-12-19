@@ -207,6 +207,7 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
             this.landingBarAmber.setAttribute("fill", "#FFB000");
             this.landingBarAmber.setAttribute("visibility", "hidden");
             this.centerSVG.appendChild(this.landingBarAmber);
+            this.landingBarVisible = false;
             this.groundRibbonHasFixedHeight = true;
             var groundRibbonPosX = _left;
             var groundRibbonPosY = 0;
@@ -656,13 +657,12 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
         // which matches field elevation on final.
         if (!this.landingBarWhite || !this.landingBarAmber)
             return;
-        const ra = Simplane.getAltitudeAboveGround();
-        const onApproach = SimVar.GetSimVarValue("GEAR HANDLE POSITION", "bool") || SimVar.GetSimVarValue("TRAILING EDGE FLAPS LEFT ANGLE", "degrees") > 0;
-        if (Simplane.getIsGrounded() || ra > 2500 || !onApproach) {
-            this.landingBarWhite.setAttribute("visibility", "hidden");
-            this.landingBarAmber.setAttribute("visibility", "hidden");
+        // Cheapest checks first: the gear and flap SimVars are read only in flight below 2,500 ft RA.
+        const show = !Simplane.getIsGrounded() && !(Simplane.getAltitudeAboveGround() > 2500) &&
+            (SimVar.GetSimVarValue("GEAR HANDLE POSITION", "bool") || SimVar.GetSimVarValue("TRAILING EDGE FLAPS LEFT ANGLE", "degrees") > 0);
+        this.setLandingBarVisible(show);
+        if (!show)
             return;
-        }
         const landAlt = this.groundReference;
         const yTop = this.valueToSvg(currentAltitude, landAlt + 1000);
         const yMid = this.valueToSvg(currentAltitude, landAlt + 500);
@@ -671,8 +671,15 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
         this.landingBarWhite.setAttribute("height", Math.max(0, yMid - yTop).toFixed(1));
         this.landingBarAmber.setAttribute("y", yMid.toFixed(1));
         this.landingBarAmber.setAttribute("height", Math.max(0, yBot - yMid).toFixed(1));
-        this.landingBarWhite.setAttribute("visibility", "visible");
-        this.landingBarAmber.setAttribute("visibility", "visible");
+    }
+    setLandingBarVisible(visible) {
+        // HS-DISP: visibility is written only on change.
+        if (this.landingBarVisible === visible)
+            return;
+        this.landingBarVisible = visible;
+        const value = visible ? "visible" : "hidden";
+        this.landingBarWhite.setAttribute("visibility", value);
+        this.landingBarAmber.setAttribute("visibility", value);
     }
     updateGroundReference(currentAltitude, groundReference, _dTime) {
         this.groundReference = Utils.SmoothPow(this.groundReference, groundReference, 1.2, _dTime / 1000);
