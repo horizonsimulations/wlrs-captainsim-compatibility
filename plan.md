@@ -7,11 +7,11 @@
 | Item | State |
 | --- | --- |
 | Testing branch | `Reworked-AP-Logic` |
-| Last verified Community install | Version `0.9` at `b74f922`, 366 files verified, awaiting pilot test |
+| Last verified Community install | Version `0.9` at `3126575`, 366 files verified, awaiting pilot test |
 | Known good qualities to preserve | Earlier runway starts, manual handling and in-flight displays |
 | Recent changes | AP-15 `52e7d2a`, AP-13 `c0525c5`, AP-14 `7ef92c8`, ELEC/INFO/STAT through `2aa701b`, landing guards `6da569e` |
 | Protected reference | `codex/b77w-pre-ap-backup` at `d5a36a8`. Compare with `git diff` or `git show`. Never advance it. |
-| Previous verified build | `2649870` backed up under MSFS LocalCache in `B77W-Backups/Cycle03-20261219-010629/2649870` |
+| Previous verified build | `b74f922` backed up under MSFS LocalCache in `B77W-Backups/Cycle03-20261219-011514/b74f922` |
 
 Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b777-research-index.md). Run `git status -sb` and `git log -8 --oneline` before taking a task. Record the aircraft commit separately from later documentation commits.
 
@@ -20,6 +20,10 @@ Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b
 **Reviews received. Implementation complete through `a9cc14d`. Live acceptance pending.** Claude, AntiGravity and Copilot returned their findings. Grok was skipped. The reviewed baseline was `9378899`. The assignments below are historical. Keep changes on `Reworked-AP-Logic` until the pilot approves promotion.
 
 ### Cycle 03 pilot flight
+
+**DISP-04 follow-up** — Choose airports at different elevations. Check that partial route entry does not freeze the CDU. The PFD bar and crosshatching should use the departure reference first and the active arrival runway on final, steady over uneven terrain. Verify MOD changes do not affect the tape before EXEC and a diversion clears the previous runway selection. Check that radio altitude and minimums still respond to terrain.
+
+The FMC approximates the changeover using direct distance from departure and half the direct airport distance, capped at 400 NM. It selects the destination on approach. Without a selected runway it uses the first valid runway elevation as an airport estimate. Without elevation data it hides both markings. The AIR pressurization target remains separate. The shared source selector `L:B777_LANDING_REFERENCE_SOURCE` uses 0 for unavailable, 1 for origin and 2 for destination.
 
 Use a familiar short route with a runway departure, a level-off, an arrival and an ILS. Start at a gate with the engines off. Record the installed revision, airport, weight and input hardware. For unexpected behavior save about ten seconds either side of the event showing MCP, PFD, FMA and engines.
 
