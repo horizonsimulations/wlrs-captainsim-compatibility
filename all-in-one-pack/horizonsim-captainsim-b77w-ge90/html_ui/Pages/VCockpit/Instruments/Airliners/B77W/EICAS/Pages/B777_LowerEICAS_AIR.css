@@ -56,6 +56,23 @@ b777-lower-eicas-air .Valve {
 b777-lower-eicas-air .ValveBar {
   stroke: white;
   stroke-width: 3px; }
+/* DISP-02: FCOM 2.10.12 draws an open valve as a white circle with bars in line with the duct.
+   Original green open-valve rule kept for reference:
 b777-lower-eicas-air .Open .Valve,
 b777-lower-eicas-air .Open .ValveBar {
   stroke: var(--eicasGreen); }
+*/
+b777-lower-eicas-air .ValveX {
+  display: none;
+  fill: none;
+  stroke: var(--eicasAmber);
+  stroke-width: 3px; }
+/* DISP-02: valve position data not available - white circle with no bars (FCOM 2.10.12). */
+b777-lower-eicas-air .NoData .ValveBar {
+  display: none; }
+/* DISP-02: APU bleed / isolation valve selected closed - amber closed symbol with amber X (FCOM 2.10.12). */
+b777-lower-eicas-air .SelClosed .Valve,
+b777-lower-eicas-air .SelClosed .ValveBar {
+  stroke: var(--eicasAmber); }
+b777-lower-eicas-air .SelClosed .ValveX {
+  display: inline; }

@@ -6,6 +6,8 @@
         <text class="Title" x="300" y="30" text-anchor="middle">AIR</text>
 
         <!-- Zone temperatures -->
+        <!-- DISP-02: actual zone temperature (AA, FCOM 2.10.10). No source exists, so the values show dashes.
+             Target temperatures (TT) are not drawn: FCOM shows them only with pack status known. -->
         <g id="Zones">
             <rect class="Frame" x="40" y="50" width="520" height="70" rx="4"/>
             <text class="Label" x="70" y="75" text-anchor="middle">FLT</text>
@@ -15,7 +17,9 @@
             <text class="Label" x="310" y="75" text-anchor="middle">D</text>
             <text class="Label" x="370" y="75" text-anchor="middle">E</text>
             <text class="Label" x="430" y="75" text-anchor="middle">F</text>
-            <text class="Label" x="510" y="75" text-anchor="middle">CARGO</text>
+            <!-- DISP-02: FCOM 2.20.1, the eighth temperature zone is the forward cargo compartment (FWD on the synoptic) -->
+            <!-- <text class="Label" x="510" y="75" text-anchor="middle">CARGO</text> -->
+            <text class="Label" x="510" y="75" text-anchor="middle">FWD</text>
             <text id="ZONE_TEMP_0" class="Value" x="70" y="105" text-anchor="middle">--</text>
             <text id="ZONE_TEMP_1" class="Value" x="130" y="105" text-anchor="middle">--</text>
             <text id="ZONE_TEMP_2" class="Value" x="190" y="105" text-anchor="middle">--</text>
@@ -39,7 +43,10 @@
         </g>
 
         <!-- Bleed manifold: L ISLN - C ISLN - R ISLN -->
-        <g id="Manifold">
+        <!-- DISP-02: original drawing had only L and R ISLN with the APU tie between them (kept below as a comment).
+             FCOM 2.10.10 / 2.40.1: three isolation valves; the APU joins left of C ISLN (APU to pack feeds the left pack and C1
+             with C ISLN closed). DUCT_C is now L ISLN to C ISLN, DUCT_C2 is C ISLN to R ISLN. -->
+        <!--
             <line id="DUCT_L" class="Duct" x1="80" y1="300" x2="225" y2="300"/>
             <line id="DUCT_C" class="Duct" x1="255" y1="300" x2="345" y2="300"/>
             <line id="DUCT_R" class="Duct" x1="375" y1="300" x2="520" y2="300"/>
@@ -47,14 +54,31 @@
             <g id="VLV_ISLN_R" transform="translate(360 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
             <text class="Small" x="240" y="335" text-anchor="middle">ISLN</text>
             <text class="Small" x="360" y="335" text-anchor="middle">ISLN</text>
-            <text class="Label" x="80" y="285" text-anchor="middle">DUCT</text>
-            <text id="DUCT_PRESS_L" class="Value" x="80" y="270" text-anchor="middle">0</text>
-            <text class="Label" x="520" y="285" text-anchor="middle">DUCT</text>
-            <text id="DUCT_PRESS_R" class="Value" x="520" y="270" text-anchor="middle">0</text>
-            <!-- APU bleed -->
             <line id="DUCT_APU" class="Duct" x1="300" y1="300" x2="300" y2="385"/>
             <g id="VLV_APU" transform="translate(300 400)"><circle r="15" class="Valve"/><line x1="0" y1="-15" x2="0" y2="15" class="ValveBar"/></g>
             <text class="Label" x="300" y="440" text-anchor="middle">APU</text>
+        -->
+        <g id="Manifold">
+            <line id="DUCT_L" class="Duct" x1="80" y1="300" x2="215" y2="300"/>
+            <line id="DUCT_C" class="Duct" x1="245" y1="300" x2="315" y2="300"/>
+            <line id="DUCT_C2" class="Duct" x1="345" y1="300" x2="385" y2="300"/>
+            <line id="DUCT_R" class="Duct" x1="415" y1="300" x2="520" y2="300"/>
+            <g id="VLV_ISLN_L" transform="translate(230 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
+            <g id="VLV_ISLN_C" transform="translate(330 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
+            <g id="VLV_ISLN_R" transform="translate(400 300)"><circle r="15" class="Valve"/><line x1="-15" y1="0" x2="15" y2="0" class="ValveBar"/></g>
+            <text class="Small" x="230" y="335" text-anchor="middle">L ISLN</text>
+            <text class="Small" x="330" y="335" text-anchor="middle">C ISLN</text>
+            <text class="Small" x="400" y="335" text-anchor="middle">R ISLN</text>
+            <!-- DISP-02: FCOM 2.10.10 labels the readouts DUCT PRESS (psi, no unit shown) -->
+            <text class="Label" x="80" y="285" text-anchor="middle">DUCT PRESS</text>
+            <text id="DUCT_PRESS_L" class="Value" x="80" y="270" text-anchor="middle">--</text>
+            <text class="Label" x="520" y="285" text-anchor="middle">DUCT PRESS</text>
+            <text id="DUCT_PRESS_R" class="Value" x="520" y="270" text-anchor="middle">--</text>
+            <!-- APU bleed -->
+            <line id="DUCT_APU" class="Duct" x1="280" y1="300" x2="280" y2="385"/>
+            <!-- DISP-02: ValveX is the amber X shown when the APU bleed switch is selected off (FCOM 2.10.12) -->
+            <g id="VLV_APU" transform="translate(280 400)"><circle r="15" class="Valve"/><line x1="0" y1="-15" x2="0" y2="15" class="ValveBar"/><path class="ValveX" d="M -11 -11 L 11 11 M -11 11 L 11 -11"/></g>
+            <text class="Label" x="280" y="440" text-anchor="middle">APU</text>
         </g>
 
         <!-- Engine bleeds -->
