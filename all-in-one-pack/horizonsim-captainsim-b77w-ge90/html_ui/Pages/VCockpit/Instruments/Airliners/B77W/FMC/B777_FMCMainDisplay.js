@@ -2304,40 +2304,95 @@ class FMCMainDisplay extends BaseAirliners {
     }
     recalculateTHRRedAccTransAlt() {
         let origin = this.flightPlanManager.getOrigin();
-        if (origin) {
-            if (isFinite(origin.infos.oneWayRunways[0].elevation)) {
-                let altitude = Math.round(origin.infos.oneWayRunways[0].elevation * 3.28 / 10) * 10;
-                this.thrustReductionAltitude = altitude + 1500;
-                this.accelerationAltitude = altitude + 3000;
-                if (origin.infos instanceof AirportInfo) {
-                    this.transitionAltitude = origin.infos.transitionAltitude;
-                }
-                SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);
-                SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
-                SimVar.SetSimVarValue("L:777_FMC_ORIGIN_ELEVATION", "Number", altitude);
+        const departure = origin && origin.infos && origin.infos.oneWayRunways;
+        if (departure && departure[0] && Number.isFinite(departure[0].elevation)) {
+            let altitude = Math.round(origin.infos.oneWayRunways[0].elevation * 3.28 / 10) * 10;
+            this.thrustReductionAltitude = altitude + 1500;
+            this.accelerationAltitude = altitude + 3000;
+            if (origin.infos instanceof AirportInfo) {
+                this.transitionAltitude = origin.infos.transitionAltitude;
             }
+            SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);
+            SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
         }
         else {
-            let altitude = Simplane.getAltitude();
-            SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", altitude + 1500);
-            SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", altitude + 3000);
-            SimVar.SetSimVarValue("L:777_FMC_ORIGIN_ELEVATION", "Number", -1);
-        }
-        let destination = this.flightPlanManager.getDestination();
-        if (destination) {
-            if (destination.infos instanceof AirportInfo) {
-                this.perfApprTransAlt = destination.infos.transitionAltitude;
-                if (isFinite(origin.infos.oneWayRunways[0].elevation)) {
-                    SimVar.SetSimVarValue("L:777_FMC_DEST_ELEVATION", "Number", Math.round(destination.infos.oneWayRunways[0].elevation * 3.28 / 10) * 10);
-                }
+            const altitude = Simplane.getAltitude();
+            if (Number.isFinite(altitude)) {
+                SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", altitude + 1500);
+                SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", altitude + 3000);
             }
         }
-        else {
-            SimVar.SetSimVarValue("L:777_FMC_DEST_ELEVATION", "Number", -1);
+        const destination = this.flightPlanManager.getDestination();
+        if (destination && destination.infos instanceof AirportInfo) {
+            this.perfApprTransAlt = destination.infos.transitionAltitude;
+        }
+        this.updateLandingReference();
+    }
+
+    runwayElevationFeet(plan, departure) {
+        const airport = departure ? plan.originAirfield : plan.destinationAirfield;
+        const info = airport && airport.infos;
+        const runways = info && info.oneWayRunways;
+        if (!Array.isArray(runways) || !runways.length) return -1;
+        const details = plan.procedureDetails || {};
+        const procedures = departure ? info.departures : info.arrivals;
+        const procedure = procedures && procedures[departure ? details.departureIndex : details.arrivalIndex];
+        const transitions = procedure && procedure.runwayTransitions;
+        const transition = transitions && transitions[departure ? details.departureRunwayIndex : details.arrivalRunwayIndex];
+        const approach = !departure && info.approaches && info.approaches[details.approachIndex];
+        const named = name => typeof name === "string" && name.trim() && typeof plan.getRunway === "function" &&
+            plan.getRunway(runways, name);
+        const selected = named(approach && approach.runway) ||
+            runways[departure ? details.originRunwayIndex : details.destinationRunwayIndex] ||
+            named(transition && transition.name);
+        // WT runway elevations are metres. Keep the legacy first-runway approximation
+        // for an airport without a selected runway, and the existing -1 invalid sentinel.
+        const runway = selected || runways.find(item => item && Number.isFinite(item.elevation));
+        return runway && Number.isFinite(runway.elevation) ? Math.round(runway.elevation * 3.28084 / 10) * 10 : -1;
+    }
+
+    updateLandingReference() {
+        // ACT only. A MOD diversion must not move the tape before EXEC.
+        if (typeof this.flightPlanManager.getFlightPlan !== "function") return;
+        const plan = this.flightPlanManager.getFlightPlan(0);
+        const origin = plan && plan.originAirfield;
+        const dest = plan && plan.destinationAirfield;
+        const from = origin ? this.runwayElevationFeet(plan, true) : -1;
+        const to = dest ? this.runwayElevationFeet(plan, false) : -1;
+        const key = origin && origin.icao;
+        if (key !== this._referenceOrigin || (Simplane.getIsGrounded() && this.currentFlightPhase <= 2)) {
+            this._referenceOrigin = key;
+            this._useDestination = false;
+        }
+        // FCOM 10.10.16. Approximate distance flown with great-circle distance
+        // from departure and latch the changeover through turns and go-arounds.
+        if (origin && dest && !this._useDestination && !Simplane.getIsGrounded()) {
+            const a = origin.infos && origin.infos.coordinates;
+            const b = dest.infos && dest.infos.coordinates;
+            const lat = SimVar.GetSimVarValue("PLANE LATITUDE", "degree latitude");
+            const lon = SimVar.GetSimVarValue("PLANE LONGITUDE", "degree longitude");
+            if (a && b && [a.lat, a.long, b.lat, b.long, lat, lon].every(Number.isFinite)) {
+                const distance = Avionics.Utils.computeGreatCircleDistance(a, b);
+                const flown = Avionics.Utils.computeGreatCircleDistance(a, new LatLongAlt(lat, lon));
+                if (distance > 0 && flown >= Math.min(400, distance / 2)) this._useDestination = true;
+            }
+        }
+        const arrival = !origin || this._useDestination || this.currentFlightPhase >= 6;
+        // One cross-instrument source selector distinguishes an uninitialized
+        // display from a valid sea-level runway. 1 = departure, 2 = destination.
+        const source = arrival ? (to === -1 ? 0 : 2) : (from === -1 ? 0 : 1);
+        if (from !== this._publishedOrigin || to !== this._publishedDestination || source !== this._publishedSource) {
+            SimVar.SetSimVarValue("L:777_FMC_ORIGIN_ELEVATION", "Number", from);
+            SimVar.SetSimVarValue("L:777_FMC_DEST_ELEVATION", "Number", to);
+            SimVar.SetSimVarValue("L:B777_LANDING_REFERENCE_SOURCE", "Number", source);
+            this._publishedOrigin = from;
+            this._publishedDestination = to;
+            this._publishedSource = source;
         }
     }
     onPowerOn() {           //work on this later
         super.onPowerOn();
+        this._publishedSource = undefined;
         this.updateFuelVars();
         let gpsDriven = SimVar.GetSimVarValue("GPS DRIVES NAV1", "Bool");
         if (!gpsDriven)
@@ -2430,6 +2485,7 @@ class FMCMainDisplay extends BaseAirliners {
         if (this._checkFlightPlan <= 0) {
             this._checkFlightPlan = 60;
             this.flightPlanManager.updateFlightPlan();
+            this.updateLandingReference();
             this.flightPlanManager.updateCurrentApproach(() => {
                 this.onApproachUpdated();
             });
