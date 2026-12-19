@@ -42,24 +42,45 @@ var B777_LowerEICAS_ELEC;
 			const volts = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:" + index, "volts");
 			const load = SimVar.GetSimVarValue("ELECTRICAL BATTERY LOAD:" + index, "amperes");
 			const amps = Math.round(Math.abs(load));
-			this.querySelector("#" + prefix + "Volts").textContent = volts.toFixed(0);
-			this.querySelector("#" + prefix + "Amps").textContent = amps.toString();
-			this.querySelector("#" + prefix + "Charge").textContent = amps === 0 ? "" : load < 0 ? "CHG" : "DISCH";
+			// HS-DISP: ELEC-01. A missing or non-finite reading shows dashes and no CHG/DISCH (FCOM 10.40.2), never "NaN".
+			// Sign: a negative ELECTRICAL BATTERY LOAD is current into the battery (the WT G1000 ammeter shows 0 - LOAD as charge).
+			const loadValid = Number.isFinite(load);
+			this.querySelector("#" + prefix + "Volts").textContent = Number.isFinite(volts) ? volts.toFixed(0) : "--";
+			this.querySelector("#" + prefix + "Amps").textContent = loadValid ? amps.toString() : "--";
+			this.querySelector("#" + prefix + "Charge").textContent = !loadValid || amps === 0 ? "" : load < 0 ? "CHG" : "DISCH";
+		}
+
+		// HS-DISP: ELEC-01. One generator test for the boxes and the distribution, the same one
+		// HorizonSimBase.updateHydraulics uses: switch on, running, and its GENALT bus at 26 V or more.
+		// The batteries top out at 25.4 V (systems.cfg curve.1), so only a working generator reaches 26 V.
+		apuGenOnline() {
+			return !!(SimVar.GetSimVarValue("APU GENERATOR SWITCH:1", "Bool") &&
+				SimVar.GetSimVarValue("APU GENERATOR ACTIVE:1", "Bool") &&
+				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:3", "volts") >= 26);
+		}
+		engGenOnline(index) {
+			return !!(SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:" + index, "Bool") &&
+				SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:" + index, "Bool") &&
+				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:" + index, "volts") >= 26);
+		}
+		// HS-DISP: ELEC-01. Index 1 is primary (externalpower.1, R MAIN bus.5), index 2 is secondary
+		// (externalpower.2, L MAIN bus.4). The overhead switch passes the same index to TOGGLE_EXTERNAL_POWER.
+		// AVAIL and ON follow its lights: AVAIL = available and not on, ON = on and available.
+		extPower(index) {
+			const avail = !!SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE:" + index, "Bool");
+			const on = avail && !!SimVar.GetSimVarValue("EXTERNAL POWER ON:" + index, "Bool");
+			return { avail: avail && !on, on: on };
 		}
 
 		updateGen() {
-			const apuOnline = SimVar.GetSimVarValue("APU GENERATOR SWITCH:1", "Bool") &&
-				SimVar.GetSimVarValue("APU GENERATOR ACTIVE:1", "Bool") &&
-				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:3", "volts") >= 26;
+			const apuOnline = this.apuGenOnline();
 			this.querySelector("#apuGen").style.stroke = apuOnline ? "lime" : "white";
 			this.updateMainBus("left", 1, 4);
 			this.updateMainBus("right", 2, 5);
 		}
 
 		updateMainBus(side, index, bus) {
-			const online = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:" + index, "Bool") &&
-				SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:" + index, "Bool") &&
-				SimVar.GetSimVarValue("ELECTRICAL GENALT BUS VOLTAGE:" + index, "volts") >= 26;
+			const online = this.engGenOnline(index);
 			const powered = SimVar.GetSimVarValue("ELECTRICAL MAIN BUS VOLTAGE:" + bus, "volts") >= 26;
 			const line = side === "left" ? "#leftGenToLeftMain" : "#rightGenToRightMain";
 			this.querySelector("#" + side + "Gen").style.stroke = online ? "lime" : "white";
@@ -76,28 +97,34 @@ var B777_LowerEICAS_ELEC;
 		}
 		updateDistribution() {
 			const v = (n) => SimVar.GetSimVarValue(n, "volts");
-			const apuGen = SimVar.GetSimVarValue("APU GENERATOR SWITCH:1", "Bool") && SimVar.GetSimVarValue("APU GENERATOR ACTIVE:1", "Bool");
-			const extAvail = SimVar.GetSimVarValue("EXTERNAL POWER AVAILABLE:1", "Bool");
-			const extOn = SimVar.GetSimVarValue("EXTERNAL POWER ON:1", "Bool");
-			const lGen = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:1", "Bool") && SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:1", "Bool");
-			const rGen = SimVar.GetSimVarValue("GENERAL ENG MASTER ALTERNATOR:2", "Bool") && SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:2", "Bool");
+			// HS-DISP: ELEC-01. Same generator tests as the GEN boxes (GENALT 26 V check included).
+			const apuGen = this.apuGenOnline();
+			const priExt = this.extPower(1);
+			const secExt = this.extPower(2);
+			const extOn = priExt.on || secExt.on;
+			const lGen = this.engGenOnline(1);
+			const rGen = this.engGenOnline(2);
 			const lMain = v("ELECTRICAL MAIN BUS VOLTAGE:4") >= 26;
 			const rMain = v("ELECTRICAL MAIN BUS VOLTAGE:5") >= 26;
 			// Tie bus is fed by APU gen or external power, or by one engine gen feeding the other side.
 			const tieFed = apuGen || extOn || (lGen !== rGen && (lGen || rGen));
-			const lBtb = tieFed && (lMain || !lGen);
-			const rBtb = tieFed && (rMain || !rGen);
+			// HS-DISP: ELEC-01. Every source reaches bus 1 (the tie) and both mains through bus connections,
+			// so a fed tie cannot leave a main bus dead through a closed breaker (BUS TIE off opens it).
+			// A breaker shows closed only when its main bus has power. The tie logic above is unchanged.
+			const lBtb = tieFed && lMain;
+			const rBtb = tieFed && rMain;
 			this.cls("tieBus", "On", tieFed);
 			this.cls("apuToTie", "On", apuGen);
-			this.cls("priExtToTie", "On", extOn);
-			this.cls("secExtToTie", "On", false);
+			this.cls("priExtToTie", "On", priExt.on);
+			this.cls("secExtToTie", "On", secExt.on);
 			this.cls("leftTieDrop", "On", lBtb);
 			this.cls("rightTieDrop", "On", rBtb);
 			this.cls("leftBTB", "On", lBtb);
 			this.cls("rightBTB", "On", rBtb);
-			this.cls("priExt", "On", extOn);
-			this.cls("priExt", "Avail", extAvail && !extOn);
-			this.cls("secExt", "Avail", extAvail);
+			this.cls("priExt", "On", priExt.on);
+			this.cls("priExt", "Avail", priExt.avail);
+			this.cls("secExt", "On", secExt.on);
+			this.cls("secExt", "Avail", secExt.avail);
 			const battOk = v("ELECTRICAL BATTERY VOLTAGE:1") >= 20;
 			const anyAc = lMain || rMain;
 			const set = (id, on) => { this.cls(id, "On", on); this.cls(id, "Off", !on); };
