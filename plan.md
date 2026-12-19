@@ -17,7 +17,23 @@ Read [the flight-test handoff](B77W-NEXT-SESSION.md) and [research index](docs/b
 
 ## Cycle 03 — Guidance stability and display consistency
 
-**Open for team work. Codex is waiting for the pilot to return the reviews.** The pilot pastes prompts into the chat apps. Use the B77W under `all-in-one-pack/horizonsim-captainsim-b77w-ge90`. The reviewed aircraft baseline is `9378899`. Record actual starting HEAD and any existing edits. Stop on a branch mismatch or unexpected edits in an owned file. Leave other contributors' work untouched.
+**Reviews received. Implementation complete through `a9cc14d`. Live acceptance pending.** Claude, AntiGravity and Copilot returned their findings. Grok was skipped. The reviewed baseline was `9378899`. The assignments below are historical. Keep changes on `Reworked-AP-Logic` until the pilot approves promotion.
+
+### Cycle 03 pilot flight
+
+Use a familiar short route with a runway departure, a level-off, an arrival and an ILS. Start at a gate with the engines off. Record the installed revision, airport, weight and input hardware. For unexpected behavior save about ten seconds either side of the event showing MCP, PFD, FMA and engines.
+
+1. **Power up** — Battery, primary and secondary external power separately if available, then APU. Check SEC on the left and PRI on the right. Match AVAIL and ON to overhead switches. Check STAT, AIR, ELEC and HYD after source transfers.
+2. **Prepare** — Align the ADIRU, import SimBrief, cross-check route, departure, payload, fuel, performance and takeoff speeds. Check linked FD switches and bars. Confirm arming LNAV/VNAV survives a ground FLCH press.
+3. **Start and taxi** — Start each engine and remove ground/APU power as applicable. Compare left, center and right pressures on INFO, HYD and STAT. Check generator lines and the absence of spurious active FLCH.
+4. **Take off** — Observe TO/GA response, HOLD near 80 kt and FD guidance after rotation. Engage AP when appropriate. Verify handoff to climb guidance and preserve the pilot's speed window.
+5. **Level off** — Test normal capture first. On a separate departure with TO still active, raise the selected altitude from 5,000 to 10,000 ft during capture. Check for renewed climb, correct FMA and no repeated TO/GA. Test PTCH breakout and ALT HOLD selection. Repeat a capture in descent.
+6. **Cruise and arrival** — Check IAS/Mach changes, LNAV turns, VNAV constraints, FLCH descent, localizer and glide slope capture. On a separate go-around repeat the raised-altitude test. Confirm thrust remains available and no old touchdown command fires.
+7. **Land and secure** — Compare an A/T approach with manual thrust on a second run. Verify no forced idle with A/T disarmed, reverse available after touchdown, normal taxi thrust and no FLCH reactivation. Transfer to gate power, shut down engines, check pressure decay and source changes, then secure the aircraft. Re-power briefly to check for stale modes and page state.
+
+Exercise `node scripts/test-b77w-guidance.cjs --strict` and `node scripts/test-b77w-turnaround.cjs` offline. The latter drives display handlers with simulated inputs. It cannot validate aircraft physics, power wiring or the rendered cockpit.
+
+The TO/GA breakout behavior is a simulator design choice pending pilot feedback. An upward target inside the capture range stays on the taper. A higher target outside it uses FLCH. A target at or below current altitude selects present altitude hold. The available manual text did not establish those exact transitions. Keep physical bus-tie isolation, the PFD landing elevation source and external FD timing open for further review.
 
 ### Review checkpoint
 
