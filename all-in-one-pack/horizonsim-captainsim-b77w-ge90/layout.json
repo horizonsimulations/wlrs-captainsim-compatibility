@@ -602,18 +602,18 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ELEC.css",
-      "size": 2202,
-      "date": 134421170924351564
+      "size": 3855,
+      "date": 134421362251335506
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ELEC.html",
-      "size": 5912,
-      "date": 134421337436229229
+      "size": 7766,
+      "date": 134421362588796314
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ELEC.js",
-      "size": 7243,
-      "date": 134421337436229229
+      "size": 8148,
+      "date": 134421362895592063
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Engine.css",
@@ -1802,8 +1802,8 @@
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/model/m773_305_interior.xml",
-      "size": 404774,
-      "date": 134420822057336459
+      "size": 406253,
+      "date": 134421361497039979
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/panel/Captain_Sim.m773.sys.wasm",
