@@ -1338,6 +1338,36 @@ class WT_VerticalAutopilot {
 			return;
 		} else {
 			switch (this._priorVerticalModeState.mode) {
+                case VerticalNavModeState.TO:
+                case VerticalNavModeState.GA: {
+                    // Capture took over native pitch via VS slot 2. Resume a higher climb
+                    // through the existing speed window without sending another TO/GA.
+                    const target = this.verticalMode === VerticalNavModeState.ALTVCAP
+                        ? this.managedAltitude : this.selectedAltitude;
+                    const current = this.indicatedAltitude;
+                    if (!Number.isFinite(current) || !Number.isFinite(target)) return;
+                    if (target > current && target - current <= Math.max(20, 0.15 * Math.abs(this.verticalSpeed))) {
+                        // Stay on the capture taper when the new level is already in range.
+                        this._priorVerticalModeState.altitude = target;
+                        this._altInterceptValues = false;
+                        this.captureAltitude(target);
+                        return;
+                    }
+                    if (target > current) {
+                        this._navModeSelector.engageFlightLevelChange();
+                        if (this.verticalMode !== VerticalNavModeState.FLC) return;
+                    } else {
+                        // A crossed selector alone must not initiate a departure descent.
+                        this.verticalMode = VerticalNavModeState.ALT;
+                        this._navModeSelector.pressureAltitudeTarget = current;
+                        SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 1);
+                        this.holdAltitude(current);
+                    }
+                    this._priorVerticalModeState = undefined;
+                    this._altInterceptValues = false;
+                    this._lastUpdateTime = undefined;
+                    break;
+                }
 				case VerticalNavModeState.VS:
 					this.verticalMode = VerticalNavModeState.VS;
 					this._navModeSelector.engageVerticalSpeed(1, this._priorVerticalModeState.value, true);

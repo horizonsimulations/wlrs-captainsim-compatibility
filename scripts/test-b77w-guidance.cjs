@@ -1584,17 +1584,20 @@ for (const mode of ['TO', 'GA']) {
     assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
     assert.equal(h.vertical._priorVerticalModeState.value, undefined);
 
+    // Move the target inside the taper without a thrust or mode transition.
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 4900;
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    assert.equal(h.vertical._priorVerticalModeState.altitude, 4900);
     // Run one tick so captureAltitude initializes, then interrupt capture with ATC climb clearance.
     h.tick(501);
     h.clearWrites();
     h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
     for (let i = 0; i < 4; i++) h.tick(501);
 
-    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, `${mode} stays stuck across 4 AP cycles`);
-    assert.equal(h.hits('AP_VS_VAR_SET_ENGLISH').length, 0, `${mode} stuck loop never updates VS target`);
-    assert.equal(h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'], 1, 'native FLC remains latched alongside ALTSCAP');
-    recordRepro('ALTCAP-' + mode + '-01', 'A',
-        `Confirmed end-to-end via updateAutopilot() after >900 fpm ${mode} climb: stuck in ALTSCAP for 4 consecutive cycles with 0 VS updates and native FLC still latched.`);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.FLC);
+    assert.equal(h.vertical._priorVerticalModeState, undefined);
+    assert.equal(h.hits('K:AUTO_THROTTLE_TO_GA').length, 0);
 }
 
 // Priority 4: Native AUTOPILOT ALTITUDE LOCK conflict check (MSFS numeric 1 vs JS boolean true).
@@ -1857,6 +1860,9 @@ function runTogaCaptureInterrupt(opts) {
     assert(noUnwantedToga, `${opts.id}: unexpected K:AUTO_THROTTLE_TO_GA emitted`);
     assert(speedIntact, `${opts.id}: pilot/helper IAS or Mach target corrupted`);
 
+    const climb = opts.mcpSequence[opts.mcpSequence.length - 1] > opts.initialMcp;
+    assert.equal(state.vert, climb ? h.V.FLC : h.V.ALT, opts.id);
+    if (!climb) assert.equal(h.selector.pressureAltitudeTarget, h.vertical.indicatedAltitude);
     const ok = exitedCapture && oldTargetRetired && issuedResponse;
     t03Record(opts.id, 'AP-13', ok, {
         expected: 'Exit ALTSCAP, retire old MCP target, and respond to new target without unwanted TO/GA or speed corruption',
