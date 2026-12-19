@@ -15,8 +15,6 @@ var B777_LowerEICAS_ELEC;
 		init() {
 			this.isInitialised = true;
 			this.distCache = {}; // HS-DISP: distribution element lookups, refreshed when init() runs again
-			
-
 		}
 		update(_deltaTime) {
 			if (!this.isInitialised) {
@@ -27,7 +25,6 @@ var B777_LowerEICAS_ELEC;
 			this.updateGen();
 			this.updateDrive();
 			this.updateDistribution();
-
 		}
 
 		updateBattInfo() {
@@ -140,33 +137,26 @@ var B777_LowerEICAS_ELEC;
 			const battOk = v("ELECTRICAL BATTERY VOLTAGE:1") >= 20;
 			const anyAc = lMain || rMain;
 			const set = (id, on) => { this.cls(id, "On", on); this.cls(id, "Off", !on); };
-			set("leftXfr", anyAc);
-			set("rightXfr", anyAc);
-			set("leftDc", anyAc);
-			set("rightDc", anyAc);
+			// The package has no independent XFR or rectifier buses. Use each
+			// measured main as its own side's proxy, including genuine crossfeed.
+			set("leftXfr", lMain);
+			set("rightXfr", rMain);
+			set("leftDc", lMain);
+			set("rightDc", rMain);
 			set("hotBatt", battOk);
 			set("captFlt", anyAc || battOk);
 			set("foFlt", anyAc || battOk);
 		}
 		updateDrive() {
 			//Drive btn is inop, so just watch the engine RPM to determine. Follows the panel.cfg
-			if (SimVar.GetSimVarValue("TURB ENG N2:1", "Percent") < 70) {
-				this.querySelector("#leftDriveFault").style.visibility = "visible";
-				this.querySelector("#leftDrive").style.stroke = "white";
-			}
-			else {
-				this.querySelector("#leftDriveFault").style.visibility = "hidden";
-				this.querySelector("#leftDrive").style.stroke = "lime";
-			}
-
-			if (SimVar.GetSimVarValue("TURB ENG N2:2", "Percent") < 70) {
-				this.querySelector("#rightDriveFault").style.visibility = "visible";
-				this.querySelector("#rightDrive").style.stroke = "white";
-			}
-			else {
-				this.querySelector("#rightDriveFault").style.visibility = "hidden";
-				this.querySelector("#rightDrive").style.stroke = "lime";
-			}
+			this.updateDriveSide("left", 1);
+			this.updateDriveSide("right", 2);
+		}
+		updateDriveSide(side, index) {
+			const n2 = SimVar.GetSimVarValue("TURB ENG N2:" + index, "Percent");
+			const running = Number.isFinite(n2) && n2 >= 70;
+			this.querySelector("#" + side + "DriveFault").style.visibility = running ? "hidden" : "visible";
+			this.querySelector("#" + side + "Drive").style.stroke = running ? "lime" : "white";
 		}
 	}
 	B777_LowerEICAS_ELEC.Display = Display;

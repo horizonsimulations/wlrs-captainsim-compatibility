@@ -423,6 +423,8 @@ console.log('PASS TEST-04 Part 1 electrical source matrix (19 scenarios)');
 {
     const f = createElecFixture();
     f.setState({ n2_1: undefined, n2_2: NaN });
+    assert.equal(f.stroke('rightDrive'), 'white');
+    assert.equal(f.elements['#rightDriveFault'].style.visibility, 'visible');
     const lStroke = f.stroke('leftDrive');
     const lVis = f.elements['#leftDriveFault'].style.visibility;
     t04Record('ELEC-DRIVE-NAN-01', 'DEFECT', lStroke === 'white' && lVis === 'visible',
@@ -435,6 +437,12 @@ console.log('PASS TEST-04 Part 1 electrical source matrix (19 scenarios)');
 // intentional isolation, fault isolation, unknown init and delayed XML init)
 // ----------------------------------------------------------------------------
 {
+    const isolated = createElecFixture();
+    isolated.setState({ bus4V: 28, bus5V: 0, connL: 0, connR: 0 });
+    for (const name of ['Xfr', 'Dc']) {
+        assert(isolated.has('left' + name));
+        assert(isolated.has('right' + name, 'Off'));
+    }
     // AUTO/AUTO, tie fed, both breakers conducting.
     const f = createElecFixture();
     f.setState({ batt1: 28, apuSw: true, apuActive: true, apuGenV: 28, bus1V: 28, bus4V: 28, bus5V: 28, connL: 1, connR: 1 });
