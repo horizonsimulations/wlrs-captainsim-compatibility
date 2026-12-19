@@ -106,3 +106,106 @@ assert.equal(stat.statusPage, 0);
 press('HYD', 'HYD');
 press('HYD', 'BLANK');
 console.log('PASS STAT paging, re-entry and HYD blanking');
+
+// Load the shipped WT flight plan and instrument methods. Keep the SDK's per-frame
+// SimVar cache separate from the two instrument contexts.
+class WayPoint {}
+class AirportInfo {}
+const wt = vm.createContext({ WayPoint, SimVar: {}, requestAnimationFrame() {} });
+vm.runInContext(fs.readFileSync(path.resolve(root, '../../../../../B77W_HorizonSim/fpm/wtsdk.js'), 'utf8'), wt);
+const plan = new wt.window.ManagedFlightPlan();
+const details = plan.procedureDetails;
+const source = 'L:B777_LANDING_REFERENCE_SOURCE';
+const destination = 'L:777_FMC_DEST_ELEVATION';
+let ground = true, altitude = 0;
+Object.assign(context, {
+    BaseAirliners: class {}, HTMLElement: class {}, AirportInfo,
+    Aircraft: { B777: 1, AS01B: 2 },
+    Simplane: {
+        getIsGrounded: () => ground, getAltitude: () => altitude,
+        getMinimumReferenceMode() {}, getPressureSelectedMode() {},
+        getAutoPilotDisplayedAltitudeLockValue: () => 8000
+    },
+    LatLongAlt: class { constructor(lat, long) { Object.assign(this, {lat, long}); } },
+    Avionics: { Utils: { computeGreatCircleDistance: (a, b) => Math.abs(b.lat - a.lat) * 60 } }
+});
+for (const file of ['FMC/B777_FMCMainDisplay.js', 'PFD/AltimeterIndicator.js']) {
+    vm.runInContext(fs.readFileSync(path.resolve(root, '..', file), 'utf8'), context, {filename: file});
+}
+const fmc = vm.runInContext('Object.create(FMCMainDisplay.prototype)', context);
+Object.defineProperty(fmc, 'flightPlanManager', {value: {
+    getOrigin: () => plan.originAirfield, getDestination: () => plan.destinationAirfield,
+    getFlightPlan: index => { assert.equal(index, 0); return plan; }
+}});
+function airport(icao, lat, elevations) {
+    return Object.assign(new WayPoint(), { icao, type: 'A', infos: Object.assign(new AirportInfo(), {
+        coordinates: {lat, long: 0}, approaches: [{runway: '09'}],
+        oneWayRunways: elevations.map((elevation, i) => ({elevation, designation: ['09','27'][i]}))
+    })});
+}
+const pfd = Object.create(pages['jet-pfd-altimeter-indicator'].prototype);
+const shape = () => ({ setAttribute(name, value) { this[name] = value; } });
+Object.assign(pfd, {
+    _aircraft: context.Aircraft.B777,
+    landingBarAmber: shape(), landingBarWhite: shape(), groundRibbonSVG: shape(),
+    groundRibbonSVGShape: shape(), groundRibbonHasFixedHeight: true,
+    refHeight: 300, borderSize: 0, graduationSpacing: 10,
+    nbSecondaryGraduations: 0, graduationScroller: {increment: 100}
+});
+for (const method of ['GraduationScrolling','CursorScrolling','TargetAltitude','BaroPressure','Mtrs','MinimumReference','AltitudeAlerting']) {
+    pfd['update' + method] = () => {};
+}
+vars['PLANE LATITUDE'] = vars['PLANE LONGITUDE'] = 0;
+fmc.recalculateTHRRedAccTransAlt();
+pfd.update(16);
+assert.equal(pfd.landingBarWhite.visibility, 'hidden');
+plan.destinationAirfield = airport('DEST', 10, [0, 100]);
+fmc.recalculateTHRRedAccTransAlt();
+assert.equal(vars[destination], 0);
+assert.equal(vars[source], 2);
+plan.originAirfield = airport('ORIG', 0, []);
+fmc.recalculateTHRRedAccTransAlt();
+assert.equal(vars[source], 0);
+plan.originAirfield = airport('ORIG', 0, [1000]);
+details.destinationRunwayIndex = 1;
+fmc.recalculateTHRRedAccTransAlt();
+assert.equal(vars[destination], 330);
+assert.equal(vars[source], 1);
+ground = false;
+vars['PLANE LATITUDE'] = 4.9;
+fmc.updateLandingReference();
+assert.equal(vars[source], 1);
+vars['PLANE LATITUDE'] = 5;
+fmc.updateLandingReference();
+assert.equal(vars[source], 2);
+altitude = 830;
+pfd.update(16);
+assert.equal(pfd.landingBarWhite.y, '100.0');
+assert.equal(pfd.landingBarAmber.y, '150.0');
+assert.equal(pfd.groundRibbonSVG.y, '200');
+details.approachIndex = 0;
+fmc.updateLandingReference();
+assert.equal(vars[destination], 0);
+details.approachIndex = -1;
+details.destinationRunwayExtension = 5;
+plan.reflowDistances = () => {};
+plan.addWaypoint(airport('DIV', 12, [-100, 240]));
+assert.equal(details.destinationRunwayIndex, -1);
+assert.equal(details.destinationRunwayExtension, -1);
+fmc.updateLandingReference();
+assert.equal(vars[destination], -330);
+plan.destinationAirfield = undefined;
+fmc.updateLandingReference();
+pfd.update(16);
+assert.equal(vars[source], 0);
+assert.equal(pfd.groundRibbonSVG.visibility, 'hidden');
+assert.equal(pfd.landingBarAmber.visibility, 'hidden');
+plan.originAirfield = airport('NEW', 0, [0]);
+plan.destinationAirfield = airport('LONG', 20, [400]);
+vars['PLANE LATITUDE'] = 6.6;
+fmc.updateLandingReference();
+assert.equal(vars[source], 1);
+vars['PLANE LATITUDE'] = 6.7;
+fmc.updateLandingReference();
+assert.equal(vars[source], 2);
+console.log('PASS FMC/PFD runway selection, incomplete setup, halfway/400 NM, diversion and unavailable reference');
