@@ -387,8 +387,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/fpm/wtsdk.js",
-      "size": 215845,
-      "date": 133671076914072490
+      "size": 216204,
+      "date": 134421343597598392
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/CJ4_FMC_PilotWaypoint.js",
@@ -762,8 +762,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMCMainDisplay.js",
-      "size": 109236,
-      "date": 134420822770958224
+      "size": 113073,
+      "date": 134421344728302465
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_AltnPage.js",
@@ -1552,8 +1552,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/AltimeterIndicator.js",
-      "size": 49526,
-      "date": 134421170924410050
+      "size": 50000,
+      "date": 134421344051538918
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/AttitudeIndicator.js",
