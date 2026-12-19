@@ -458,7 +458,7 @@ function setupExtended() {
         SimVar: {
             GetSimVarValue: key => {
                 if (key === 'INDICATED ALTITUDE' || key === 'INDICATED ALTITUDE:1') return sim.alt;
-                if (key === 'PLANE BANK DEGREES') return sim.bank * (Math.PI / 180);
+                if (key === 'PLANE BANK DEGREES') return sim.bank === null ? null : sim.bank * (Math.PI / 180);
                 if (key === 'PLANE HEADING DEGREES MAGNETIC') return sim.heading;
                 return vars[key] ?? 0;
             },
@@ -2185,6 +2185,7 @@ for (const cfg of [
     h.vars['AUTOPILOT MASTER'] = 1;
     h.tick(501);
     const bankCoerced = h.hits('K:AP_PANEL_VS_ON').length === 1 && h.selector.currentLateralActiveState === h.L.HDGHOLD;
+    assert.equal(bankCoerced, false);
     t03Record('AP15-NULL-BANK-COERCION', 'AP-15-INFO', !bankCoerced, {
         expected: 'Unavailable (null) bank read should be rejected (informational: mock coercion note)',
         actual: bankCoerced
@@ -2195,10 +2196,43 @@ for (const cfg of [
     });
 }
 
+// Run the actual landing timer with simulated bounce, go-around and rollout.
+for (const scenario of ['manual', 'hold', 'bounce', 'go-around', 'rollout']) {
+    const h = setupExtended();
+    const callbacks = [];
+    h.ext.setTimeout = (callback, ms) => { assert.equal(ms, 1000); callbacks.push(callback); };
+    h.vars['L:AIRLINER_FLIGHT_PHASE'] = 6;
+    h.sim.agl = 20;
+    h.sim.armed = scenario !== 'manual';
+    h.display.throttleHasIdled = false;
+    h.display.landingReverseAvail = false;
+    h.selector.currentAutoThrottleStatus = scenario === 'hold' ? h.AT.HOLD : h.AT.SPD;
+    h.tick();
+    assert.equal(h.hits('K:AP_N1_REF_SET').length, h.sim.armed && scenario !== 'hold' ? 1 : 0, scenario);
+    h.sim.ground = true;
+    h.tick();
+    assert.equal(callbacks.length, 1);
+    h.clearWrites();
+    if (scenario === 'bounce') h.sim.ground = false;
+    if (scenario === 'go-around') h.selector.currentVerticalActiveState = h.V.GA;
+    callbacks.shift()();
+    const expected = scenario === 'bounce' || scenario === 'go-around' ? 0 : 1;
+    assert.equal(h.hits('K:AP_N1_HOLD').length, expected, scenario);
+    assert.equal(h.hits('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET').length, expected, scenario);
+    if (scenario === 'bounce') {
+        h.sim.ground = true;
+        h.tick();
+        assert.equal(callbacks.length, 1);
+        callbacks.shift()();
+        assert.equal(h.hits('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET').length, 1);
+    }
+}
+console.log('PASS manual flare, touchdown delay, bounce recovery and go-around protection');
+
 // Summary & strict gate
 const t03ConfirmedFailures = t03Results.filter(r => !r.passed && r.group !== 'AP-15-INFO');
 const t03InfoNotes = t03Results.filter(r => r.group === 'AP-15-INFO');
-const t03Passed = t03Results.filter(r => r.passed);
+const t03Passed = t03Results.filter(r => r.passed && r.group !== 'AP-15-INFO');
 
 console.log(`\nTEST-03 SUMMARY: ${t03Passed.length} passed, ${t03ConfirmedFailures.length} confirmed target defects reproduced, ${t03InfoNotes.length} informational notes (mode: ${t03Strict ? 'STRICT' : 'NORMAL'})`);
 for (const r of t03ConfirmedFailures) {

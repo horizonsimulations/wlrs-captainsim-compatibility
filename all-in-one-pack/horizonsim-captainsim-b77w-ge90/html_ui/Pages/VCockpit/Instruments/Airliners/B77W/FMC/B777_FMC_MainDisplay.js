@@ -1171,16 +1171,37 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 }
             }
             //IDLE at 25' RA if AT still engaged.
-            if (SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") >= 5) {
+            const landingPhase = SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number");
+            const landing = (landingPhase === 5 || landingPhase === 6) && !this._navModeSelector.togaPushedForTO &&
+                this._navModeSelector.currentVerticalActiveState !== VerticalNavModeState.GA;
+            if (!landing || !Simplane.getIsGrounded()) {
+                this.landingReverseAvail = false;
+                this._touchdownRequest = undefined;
+            }
+            if (!landing) this.throttleHasIdled = false;
+            if (landing) {
                 let altitude = Simplane.getAltitudeAboveGround();
-                if (altitude < 25 && this.throttleHasIdled === false) {
+                if (Number.isFinite(altitude) && altitude < 25 && this.throttleHasIdled === false &&
+                    Simplane.getAutoPilotThrottleArmed() && this._navModeSelector.currentAutoThrottleStatus !== AutoThrottleModeState.NONE &&
+                    this._navModeSelector.currentAutoThrottleStatus !== AutoThrottleModeState.HOLD) {
                     this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.IDLE;
                     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
                     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", 0);
                     this.throttleHasIdled = true;
                 }
                 if (Simplane.getIsGrounded() && this.landingReverseAvail === false) {
+                    // Keep the one-second reverse handoff, but only for this touchdown.
+                    const request = {};
+                    this._touchdownRequest = request;
                     setTimeout(() => {
+                        if (this._touchdownRequest !== request) return;
+                        const phase = SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number");
+                        if (!Simplane.getIsGrounded() || (phase !== 5 && phase !== 6) ||
+                            this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.GA ||
+                            this._navModeSelector.togaPushedForTO) {
+                            this.landingReverseAvail = false;
+                            return;
+                        }
                         SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
                         Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
                         this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.NONE;
