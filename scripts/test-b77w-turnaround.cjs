@@ -755,6 +755,8 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
                     regs[tok.slice(2)] = stack.pop();
                 } else if (/^l\d+$/.test(tok)) {
                     stack.push(regs[tok.slice(1)] ?? 0);
+                } else if (tok === '-') {
+                    const b = stack.pop(), a = stack.pop(); stack.push(a - b);
                 } else if (tok === 'and') {
                     const b = stack.pop(), a = stack.pop(); stack.push(Number(Boolean(a) && Boolean(b)));
                 } else if (tok === 'or') {
@@ -801,7 +803,7 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
                 const key = `BUS CONNECTION ON:${b}`;
                 cv[key] = cv[key] ? 0 : 1;
             }
-        });
+        }, cv);
         return toggles;
     };
 
@@ -836,9 +838,16 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
         };
         const toggles = stepCharger(cv);
         assert.deepEqual(toggles, [[7, 1]]);
-        t04Record('APU-CHG-DUAL-INIT-BRIDGE', 'NOTE', !dualBus7Init,
+        const folder = path.join(t04PkgRoot, 'SimObjects/Airplanes/CS_B777-300ER_GE115B');
+        const presets = fs.readdirSync(folder).filter(name => /\.flt$/i.test(name));
+        assert(presets.length >= 8);
+        for (const preset of presets) {
+            const text = fs.readFileSync(path.join(folder, preset), 'utf8');
+            assert.match(text, /^bus\.7\s*=\s*bus\.5:0,\s*bus\.1:0\s*$/im, preset);
+        }
+        t04Record('APU-CHG-DUAL-INIT-BRIDGE', 'INFO', true,
             'Verify whether systems.cfg bus.7 initial dual connection (bus.5,bus.1) briefly bridges R_MAIN and AC_BUS_TIE before first 10 Hz update',
-            `systemsCfgDualInit=${dualBus7Init}; tick1 opened [7,1] leaving only [7,5] closed (1-tick bridge if both start connected)`);
+            `Both paths configured=${dualBus7Init}; ${presets.length} presets start open. Forced dual feed cleared on first tick.`);
     }
     // Delayed toggle feedback causes repeated cancelling toggles at 10 Hz.
     {
@@ -849,10 +858,20 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
         const t1 = stepCharger(cv, true);
         const t2 = stepCharger(cv, true);
         assert.deepEqual(t1, [[7, 5]]);
-        assert.deepEqual(t2, [[7, 5]]);
-        t04Record('APU-CHG-TOGGLE-DELAY', 'NOTE', false,
-            'Verify live MSFS event latency against 10 Hz toggle-based charger update',
-            'With delayed feedback, two consecutive 10 Hz ticks both emit K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE (7,5), which can cancel each other');
+        assert.deepEqual(t2, [], 'do not cancel pending close');
+        for (let tick = 2; tick < 10; tick++) assert.deepEqual(stepCharger(cv, true), []);
+        assert.deepEqual(stepCharger(cv, true), [[7, 5]], 'retry lost event after a second');
+        cv['ELECTRICAL MAIN BUS VOLTAGE:5'] = 0;
+        cv['APU GENERATOR ACTIVE:1'] = cv['APU GENERATOR SWITCH:1'] = 1;
+        cv['ELECTRICAL MAIN BUS VOLTAGE:1'] = 28;
+        assert.deepEqual(stepCharger(cv, true), [], 'alternate waits for unresolved close');
+        cv['BUS CONNECTION ON:5'] = 1;
+        assert.deepEqual(stepCharger(cv, true), [[7, 5]], 'open late right feed first');
+        assert.deepEqual(stepCharger(cv, true), [], 'no duplicate open');
+        cv['BUS CONNECTION ON:5'] = 0;
+        assert.deepEqual(stepCharger(cv), [[7, 1]], 'alternate closes after verified break');
+        cv['APU PCT STARTER'] = 10;
+        assert.deepEqual(stepCharger(cv), [[7, 1]], 'starter disconnects newly confirmed feed');
     }
 }
 console.log('PASS TEST-04 Part 5 APU_Battery_Charger XML verified');

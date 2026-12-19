@@ -1853,11 +1853,32 @@
               }
 
               <!-- Open the old feed before closing the other on a subsequent update. -->
-              l0 l2 5 != and if{ 7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
-              l1 l2 1 != and if{ 7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
-              l0 l1 or ! if{
-                l2 5 == if{ 7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
-                l2 1 == if{ 7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE) }
+              <!-- A toggle is not a set. Wait for each edge before retrying (up to
+                   ten 10 Hz ticks), including a source change while closing. -->
+              l0 (O:ChargeLastRight) != if{ 0 (&gt;O:ChargeWaitRight) }
+              l1 (O:ChargeLastTie) != if{ 0 (&gt;O:ChargeWaitTie) }
+              l0 (&gt;O:ChargeLastRight)
+              l1 (&gt;O:ChargeLastTie)
+              (O:ChargeWaitRight) if{ (O:ChargeWaitRight) 1 - (&gt;O:ChargeWaitRight) }
+              (O:ChargeWaitTie) if{ (O:ChargeWaitTie) 1 - (&gt;O:ChargeWaitTie) }
+
+              l0 l2 5 != and (O:ChargeWaitRight) ! and if{
+                7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE)
+                10 (&gt;O:ChargeWaitRight)
+              }
+              l1 l2 1 != and (O:ChargeWaitTie) ! and if{
+                7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE)
+                10 (&gt;O:ChargeWaitTie)
+              }
+              l0 l1 or ! (O:ChargeWaitRight) ! and (O:ChargeWaitTie) ! and if{
+                l2 5 == if{
+                  7 5 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE)
+                  10 (&gt;O:ChargeWaitRight)
+                }
+                l2 1 == if{
+                  7 1 (&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE)
+                  10 (&gt;O:ChargeWaitTie)
+                }
               }
             </UPDATE_CODE>
           </UseTemplate>
