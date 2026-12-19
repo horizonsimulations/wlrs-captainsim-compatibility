@@ -1754,6 +1754,11 @@
                 this.reflowDistances();
             }
             else if (mappedWaypoint.type === 'A' && index === undefined) {
+                // Runway indices and extensions are local to the previous airport.
+                if (!this.destinationAirfield || this.destinationAirfield.icao !== mappedWaypoint.icao) {
+                    this.procedureDetails.destinationRunwayIndex = -1;
+                    this.procedureDetails.destinationRunwayExtension = -1;
+                }
                 this.destinationAirfield = mappedWaypoint;
                 this.procedureDetails.arrivalIndex = -1;
                 this.procedureDetails.arrivalRunwayIndex = -1;
