@@ -164,6 +164,10 @@ class B777_EICAS extends Airliners.BaseEICAS {
             this.currentPage = _event;
         } 
         else if (_event.substring(0,18) == prefix) {
+            if (_event === prefix + "STAT") {
+                const stat = this.querySelector("b777-lower-eicas-stat");
+                if (stat && typeof stat.showNextStatusPage === "function" && stat.showNextStatusPage()) return;
+            }
             this.changePage("BLANK");
             SimVar.SetSimVarValue("L:XMLVAR_EICAS_CURRENT_PAGE", "Enum", -1);
             this.currentPage = "blank";
