@@ -317,6 +317,9 @@ function createElecFixture() {
         control.rightAuto = s.rightAuto;
         control.leftFault = s.leftFault;
         control.rightFault = s.rightFault;
+        const status = (auto, fault) => !control.initValid ? 0 : fault ? 3 : auto ? 1 : 2;
+        fVars['L:B777_BUS_TIE_L_STATUS'] = status(control.leftAuto, control.leftFault);
+        fVars['L:B777_BUS_TIE_R_STATUS'] = status(control.rightAuto, control.rightFault);
         display.update(250);
     };
 
@@ -439,6 +442,25 @@ console.log('PASS TEST-04 Part 1 electrical source matrix (19 scenarios)');
     assert.equal(f.has('rightBTB'), true);
     assert.equal(f.has('leftIsln', 'Isolated'), false);
     assert.equal(f.has('rightIsln', 'Isolated'), false);
+}
+{
+    const fixture = createElecFixture();
+    for (const side of ['left', 'right']) {
+        const powered = { bus1V: 28, bus4V: 28, bus5V: 28, connL: 1, connR: 1 };
+        for (const [inputs, on, closed, isolated] of [
+            [powered, true, false, false],
+            [{ ...powered, [side + 'Fault']: true }, false, false, true],
+            [{ ...powered, [side + 'Auto']: false }, false, false, true],
+            [{ ...powered, initValid: false }, false, false, false],
+            [{ connL: 1, connR: 1 }, false, true, false],
+            [powered, true, false, false]
+        ]) {
+            fixture.setState(inputs);
+            for (const part of ['TieDrop', 'TieArm', 'BTB']) assert.equal(fixture.has(side + part), on);
+            assert.equal(fixture.has(side + 'BTB', 'Closed'), closed);
+            for (const part of ['BTB', 'Isln']) assert.equal(fixture.has(side + part, 'Isolated'), isolated);
+        }
+    }
 }
 {
     // Powered but isolated left main (PRI EXT feeding R_MAIN & tie; L_CONN=0; L_MAIN powered by L_GEN).

@@ -95,32 +95,44 @@ var B777_LowerEICAS_ELEC;
 			if (e && e.classList.contains(name) !== !!on) // SimVar Bools arrive as 0/1
 				e.classList.toggle(name, !!on);
 		}
+		updateTie(side, mainPowered, tiePowered) {
+			const left = side === "left";
+			const connection = SimVar.GetSimVarValue(left ? "L:XMLVAR_BusLeftToMain_Connected" :
+				"L:XMLVAR_BusRightToMain_Connected", "Bool");
+			// The first XML sample distinguishes a real OFF selection from an unset LVar.
+			const status = SimVar.GetSimVarValue(left ? "L:B777_BUS_TIE_L_STATUS" : "L:B777_BUS_TIE_R_STATUS", "Number");
+			const isolated = status === 2 || status === 3;
+			const closed = status === 1 && (connection === 1 || connection === true);
+			const conducting = closed && tiePowered && mainPowered;
+			this.cls(side + "TieArm", "On", conducting);
+			this.cls(side + "TieDrop", "On", conducting);
+			this.cls(side + "BTB", "On", conducting);
+			this.cls(side + "BTB", "Closed", closed && !conducting);
+			this.cls(side + "BTB", "Isolated", isolated);
+			this.cls(side + "Isln", "Isolated", isolated);
+		}
 		updateDistribution() {
 			const v = (n) => SimVar.GetSimVarValue(n, "volts");
 			// HS-DISP: ELEC-01. Same generator tests as the GEN boxes (GENALT 26 V check included).
 			const apuGen = this.apuGenOnline();
 			const priExt = this.extPower(1);
 			const secExt = this.extPower(2);
-			const extOn = priExt.on || secExt.on;
-			const lGen = this.engGenOnline(1);
-			const rGen = this.engGenOnline(2);
 			const lMain = v("ELECTRICAL MAIN BUS VOLTAGE:4") >= 26;
 			const rMain = v("ELECTRICAL MAIN BUS VOLTAGE:5") >= 26;
 			// Tie bus is fed by APU gen or external power, or by one engine gen feeding the other side.
-			const tieFed = apuGen || extOn || (lGen !== rGen && (lGen || rGen));
+			const tieVolts = v("ELECTRICAL MAIN BUS VOLTAGE:1");
+			const tieFed = Number.isFinite(tieVolts) && tieVolts >= 26;
 			// HS-DISP: ELEC-01. Every source reaches bus 1 (the tie) and both mains through bus connections,
 			// so a fed tie cannot leave a main bus dead through a closed breaker (BUS TIE off opens it).
 			// A breaker shows closed only when its main bus has power. The tie logic above is unchanged.
-			const lBtb = tieFed && lMain;
-			const rBtb = tieFed && rMain;
+			// ELEC-02B supersedes the source-count inference above. Only measured
+			// bus voltage lights the center, and each drop needs its own connection.
+			this.updateTie("left", lMain, tieFed);
+			this.updateTie("right", rMain, tieFed);
 			this.cls("tieBus", "On", tieFed);
 			this.cls("apuToTie", "On", apuGen);
 			this.cls("priExtToTie", "On", priExt.on);
 			this.cls("secExtToTie", "On", secExt.on);
-			this.cls("leftTieDrop", "On", lBtb);
-			this.cls("rightTieDrop", "On", rBtb);
-			this.cls("leftBTB", "On", lBtb);
-			this.cls("rightBTB", "On", rBtb);
 			this.cls("priExt", "On", priExt.on);
 			this.cls("priExt", "Avail", priExt.avail);
 			this.cls("secExt", "On", secExt.on);
