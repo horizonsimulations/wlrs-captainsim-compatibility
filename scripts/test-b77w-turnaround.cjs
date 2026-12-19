@@ -684,7 +684,7 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
     const updateCode = chargerXml.match(/<UPDATE_CODE>([\s\S]*?)<\/UPDATE_CODE>/)[1];
 
     // Minimal RPN evaluator supporting the exact tokens used by APU_Battery_Charger.
-    function runChargerRpn(code, readVar, onToggle) {
+    function runChargerRpn(code, readVar, onToggle, local = {}, lookup = 7) {
         const clean = code.replace(/<!--[\s\S]*?-->/g, ' ');
         const tokens = [];
         let i = 0;
@@ -736,10 +736,15 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
                     if (inner === '&gt;K:2:ELECTRICAL_BUS_TO_BUS_CONNECTION_TOGGLE') {
                         const b = stack.pop(), a = stack.pop();
                         onToggle(a, b);
+                    } else if (inner.startsWith('&gt;L:') || inner.startsWith('&gt;O:')) {
+                        local[inner.slice(4).split(',')[0]] = stack.pop();
+                    } else if (inner.startsWith('O:')) {
+                        stack.push(local[inner.split(',')[0]] ?? 0);
                     } else if (inner.startsWith('A:1:')) {
                         const b = stack.pop();
                         const name = inner.slice(4).split(',')[0].trim();
-                        assert.equal(b, 7, "APU_Battery_Charger A:1 lookup must target bus 7"); stack.push(Number(readVar(name) ?? 0));
+                        assert.equal(b, name === "BUS CONNECTION ON:6" ? 2 : lookup, "incorrect bus lookup index");
+                        stack.push(Number(readVar(name) ?? 0));
                     } else if (inner.startsWith('A:')) {
                         const name = inner.slice(2).split(',')[0].trim();
                         stack.push(Number(readVar(name) ?? 0));
@@ -773,6 +778,19 @@ console.log('PASS TEST-04 Part 4 18-step flight lifecycle (no stale state betwee
             }
         };
         exec(0, tokens.length);
+    }
+
+    const samples = [...interiorXml.matchAll(/<UPDATE_CODE>([\s\S]*?)<\/UPDATE_CODE>/g)]
+        .find(match => match[1].includes('L:B777_BUS_TIE_L_STATUS'))[1];
+    for (const left of [0, 1]) for (const right of [0, 1]) for (const fault of [0, 4, 5]) {
+        const output = {};
+        const inputs = { 'BUS CONNECTION ON:4': left, 'BUS CONNECTION ON:5': right };
+        inputs['BUS BREAKER PULLED:' + fault] = 1;
+        runChargerRpn(samples, name => inputs[name], () => assert.fail('sampling must be passive'), output, 1);
+        assert.equal(output['L:XMLVAR_BusLeftToMain_Connected'], left);
+        assert.equal(output['L:XMLVAR_BusRightToMain_Connected'], right);
+        assert.equal(output['L:B777_BUS_TIE_L_STATUS'], fault === 4 ? 3 : left ? 1 : 2);
+        assert.equal(output['L:B777_BUS_TIE_R_STATUS'], fault === 5 ? 3 : right ? 1 : 2);
     }
 
     const stepCharger = (cv, delay = false) => {

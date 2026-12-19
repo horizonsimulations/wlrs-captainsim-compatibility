@@ -1867,8 +1867,16 @@
 				<UseTemplate Name="ASOBO_GT_Update">
 					<FREQUENCY>1</FREQUENCY>
 					<UPDATE_CODE>
-            1 (A:1:BUS CONNECTION ON:4, Bool) (&gt;L:XMLVAR_BusLeftToMain_Connected)
-            1 (A:1:BUS CONNECTION ON:5, Bool) (&gt;L:XMLVAR_BusRightToMain_Connected)
+            <!-- Match the inherited BOEING switch's paired bus lookup. Report the native
+                 selector separately from voltage. 0 = no sample, 1 = AUTO, 2 = OFF, 3 = pulled. -->
+            1 (A:1:BUS CONNECTION ON:4, Bool) sp0
+            1 (A:1:BUS CONNECTION ON:5, Bool) sp1
+            l0 (&gt;L:XMLVAR_BusLeftToMain_Connected)
+            l1 (&gt;L:XMLVAR_BusRightToMain_Connected)
+            1 (A:1:BUS BREAKER PULLED:4, Bool) if{ 3 } els{ l0 if{ 1 } els{ 2 } }
+            (&gt;L:B777_BUS_TIE_L_STATUS, Number)
+            1 (A:1:BUS BREAKER PULLED:5, Bool) if{ 3 } els{ l1 if{ 1 } els{ 2 } }
+            (&gt;L:B777_BUS_TIE_R_STATUS, Number)
             2 (A:1:BUS CONNECTION ON:6, Bool) (&gt;L:XMLVAR_BattToHotBatt_Connected)
 					</UPDATE_CODE>
 				</UseTemplate>
