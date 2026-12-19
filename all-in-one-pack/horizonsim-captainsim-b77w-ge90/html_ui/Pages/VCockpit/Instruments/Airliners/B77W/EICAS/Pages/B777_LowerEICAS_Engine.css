@@ -11,8 +11,8 @@
   --eicasGrey: #c8c8c8;
   --eicasBlu: #00ccff;
   --eicasGreen: lime;
-  --eicasOrange: #db7200;
-  --eicasYellow: yellow;
+  --eicasOrange: #FFB000;
+  --eicasYellow: #FFB000;
   --eicasRed: red;
   --eicasMagenta: #D570FF; }
   :root div {
@@ -37,7 +37,7 @@
     stroke-width: 2px !important;
     fill: none; }
   :root line.gaugeMarkerWarning {
-    stroke: rgb(255, 196, 0);
+    stroke: #FFB000;
     stroke-width: 2px !important;
     fill: none; }
   :root line.gaugeMarkerDanger {

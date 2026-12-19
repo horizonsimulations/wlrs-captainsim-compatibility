@@ -315,7 +315,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                     let stripWidth = 9;
                     let shape = document.createElementNS(Avionics.SVG.NS, "path");
                     shape.setAttribute("fill", "none");
-                    shape.setAttribute("stroke", "orange");
+                    shape.setAttribute("stroke", "#FFB000");
                     shape.setAttribute("stroke-width", "3");
                     shape.setAttribute("d", "M 0 0 l " + stripWidth + " 0 l 0 " + (this.stripHeight) + " l " + (-stripWidth) + " 0 Z");
                     this.stallProtMinStripSVG.appendChild(shape);
@@ -356,7 +356,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                 text.textContent = "NO";
                 text.setAttribute("x", textPosX.toString());
                 text.setAttribute("y", textPosY.toString());
-                text.setAttribute("fill", "orange");
+                text.setAttribute("fill", "#FFB000");
                 text.setAttribute("font-size", (this.fontSize * 1.3).toString());
                 text.setAttribute("font-family", "BoeingEFIS");
                 text.setAttribute("text-anchor", "middle");
@@ -367,7 +367,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                 text.textContent = "V";
                 text.setAttribute("x", textPosX.toString());
                 text.setAttribute("y", textPosY.toString());
-                text.setAttribute("fill", "orange");
+                text.setAttribute("fill", "#FFB000");
                 text.setAttribute("font-size", (this.fontSize * 1.3).toString());
                 text.setAttribute("font-family", "BoeingEFIS");
                 text.setAttribute("text-anchor", "middle");
@@ -378,7 +378,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                 text.textContent = "S";
                 text.setAttribute("x", textPosX.toString());
                 text.setAttribute("y", textPosY.toString());
-                text.setAttribute("fill", "orange");
+                text.setAttribute("fill", "#FFB000");
                 text.setAttribute("font-size", (this.fontSize * 1.3).toString());
                 text.setAttribute("font-family", "BoeingEFIS");
                 text.setAttribute("text-anchor", "middle");
@@ -389,7 +389,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                 text.textContent = "P";
                 text.setAttribute("x", textPosX.toString());
                 text.setAttribute("y", textPosY.toString());
-                text.setAttribute("fill", "orange");
+                text.setAttribute("fill", "#FFB000");
                 text.setAttribute("font-size", (this.fontSize * 1.3).toString());
                 text.setAttribute("font-family", "BoeingEFIS");
                 text.setAttribute("text-anchor", "middle");
@@ -400,7 +400,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
                 text.textContent = "D";
                 text.setAttribute("x", textPosX.toString());
                 text.setAttribute("y", textPosY.toString());
-                text.setAttribute("fill", "orange");
+                text.setAttribute("fill", "#FFB000");
                 text.setAttribute("font-size", (this.fontSize * 1.3).toString());
                 text.setAttribute("font-family", "BoeingEFIS");
                 text.setAttribute("text-anchor", "middle");
@@ -570,7 +570,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
         /* Provides Low Airspeed Warning for PFD and EICAS */
         SimVar.SetSimVarValue("L:B777_FMC_MIN_MANUEVER_SPEED", "knots", stallProtectionMin);
         if (indicatedSpeed <= stallProtectionMin && !Simplane.getIsGrounded()) {
-            this.cursorSVGShape.setAttribute("stroke", "orange");
+            this.cursorSVGShape.setAttribute("stroke", "#FFB000");
             this.cursorSVGShape.setAttribute("stroke-width", "6");
         } 
         else {
@@ -598,7 +598,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
     updateCursor(_indicatedSpeed, _altitudeAboveGround, _vls) {
         if (this.aircraft == Aircraft.AS01B && !this.isHud) {
             if (_indicatedSpeed < _vls && _altitudeAboveGround >= 10) {
-                this.cursorSVGShape.setAttribute("stroke", "orange");
+                this.cursorSVGShape.setAttribute("stroke", "#FFB000");
                 this.cursorSVGShape.setAttribute("stroke-width", "5");
             }
             else {

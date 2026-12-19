@@ -351,7 +351,7 @@ class Jet_PFD_AttitudeIndicator extends HTMLElement {
                 this.leftPLI.setAttribute("d", "M -70 -20 L -64 -20 L -70 -29 L -64 -20 L -58 -20 L -64 -29 L -58 -20 L -52 -20 L -58 -29 L -52 -20 L -46 -20 L -46 -14 L -46 -20 Z");
                 this.rightPLI = document.createElementNS(Avionics.SVG.NS, "path");
                 this.rightPLI.setAttribute("d", "M 70 -20 L 64 -20 L 70 -29 L 64 -20 L 58 -20 L 64 -29 L 58 -20 L 52 -20 L 58 -29 L 52 -20 L 46 -20 L 46 -14 L 46 -20 Z");
-                this.pitchLimitIndicatorGroup.setAttribute("stroke", "#ffc400");
+                this.pitchLimitIndicatorGroup.setAttribute("stroke", "#FFB000");
                 this.pitchLimitIndicatorGroup.setAttribute("stroke-width", "2");
                 this.pitchLimitIndicatorGroup.setAttribute("stroke-opacity", "1.0");
                 this.pitchLimitIndicatorGroup.appendChild(this.leftPLI);

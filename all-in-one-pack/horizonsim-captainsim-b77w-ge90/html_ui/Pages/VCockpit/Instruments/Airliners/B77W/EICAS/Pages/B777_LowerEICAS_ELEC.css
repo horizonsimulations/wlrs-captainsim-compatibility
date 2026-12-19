@@ -6,10 +6,10 @@
   --eicasFrameBlue: #00c3ff;
   --eicasFrameBorderDarkBlue: #003444;
   --eicasGreen: lime;
-  --eicasOrange: #db7200;
+  --eicasOrange: #FFB000;
   --eicasAmber: #FFB000; /* HS-DISP: amber used by the HS-DISP additions below (same value as AIR) */
   --eicasRed: red;
-  --eicasYellow: rgba(255, 242, 0, 0.863);
+  --eicasYellow: #FFB000;
   --eicasMagenta: #D570FF; }
   :root text {
     font-family: "BoeingEFIS"; }

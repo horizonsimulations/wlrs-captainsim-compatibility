@@ -11,8 +11,8 @@
   --eicasGrey: #c8c8c8;
   --eicasBlu: #00ccff;
   --eicasGreen: lime;
-  --eicasOrange: rgb(255, 217, 0);
-  --eicasYellow: yellow;
+  --eicasOrange: #FFB000;
+  --eicasYellow: #FFB000;
   --eicasRed: red;
   --eicasMagenta: #D570FF; }
   :root div {
@@ -38,7 +38,7 @@
     stroke-width: 2px !important;
     fill: none; }
   :root line.gaugeMarkerWarning {
-    stroke: rgb(255, 196, 0);
+    stroke: #FFB000;
     stroke-width: 2px !important;
     fill: none; }
   :root line.gaugeMarkerDanger {
@@ -89,7 +89,7 @@ b777-upper-eicas {
     stroke-width: 4px;
     fill: none; }
   b777-upper-eicas text.ValueOrange {
-    fill: rgb(255, 196, 0);
+    fill: #FFB000;
     text-anchor: end; }
   b777-upper-eicas text.ValueWhite {
     font-size: 20px;
@@ -227,9 +227,9 @@ b777-upper-eicas {
   b777-upper-eicas #InfoPanel .InfoMemo {
       color: white; }
   b777-upper-eicas #InfoPanel .InfoAdvisory {
-      color: rgb(255, 196, 0); }
+      color: #FFB000; }
   b777-upper-eicas #InfoPanel .InfoCaution {
-      color: rgb(255, 196, 0); }
+      color: #FFB000; }
   b777-upper-eicas #InfoPanel .InfoWarning {
       color: red; }
   b777-upper-eicas .gauge text {

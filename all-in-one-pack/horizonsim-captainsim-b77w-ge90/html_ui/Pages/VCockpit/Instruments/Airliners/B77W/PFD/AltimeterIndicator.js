@@ -235,14 +235,14 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
                     dashLine.setAttribute("width", groundRibbonWidth.toString());
                     dashLine.setAttribute("height", dashHeight.toString());
                     dashLine.setAttribute("transform", "skewY(45)");
-                    dashLine.setAttribute("fill", "orange");
+                    dashLine.setAttribute("fill", "#FFB000");
                     this.groundRibbonSVG.appendChild(dashLine);
                     dashPos += dashHeight * 2;
                 }
                 if (!this.groundRibbonSVGShape)
                     this.groundRibbonSVGShape = document.createElementNS(Avionics.SVG.NS, "rect");
-                this.groundRibbonSVGShape.setAttribute("fill", "orange");
-                this.groundRibbonSVGShape.setAttribute("stroke", "orange");
+                this.groundRibbonSVGShape.setAttribute("fill", "#FFB000");
+                this.groundRibbonSVGShape.setAttribute("stroke", "#FFB000");
                 this.groundRibbonSVGShape.setAttribute("stroke-width", "2");
                 this.groundRibbonSVGShape.setAttribute("width", groundRibbonWidth.toString());
                 this.groundRibbonSVGShape.setAttribute("height", "5");
@@ -275,7 +275,7 @@ class Jet_PFD_AltimeterIndicator extends HTMLElement {
                 whiteLine.setAttribute("height", singleLineHeight.toString());
                 this.groundLineSVG.appendChild(whiteLine);
                 let amberLine = document.createElementNS(Avionics.SVG.NS, "rect");
-                amberLine.setAttribute("fill", "orange");
+                amberLine.setAttribute("fill", "#FFB000");
                 amberLine.setAttribute("x", "0");
                 amberLine.setAttribute("y", singleLineHeight.toString());
                 amberLine.setAttribute("width", "5");

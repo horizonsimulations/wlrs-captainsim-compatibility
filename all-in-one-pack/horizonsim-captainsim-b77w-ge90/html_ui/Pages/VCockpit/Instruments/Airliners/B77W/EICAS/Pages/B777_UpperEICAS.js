@@ -192,7 +192,7 @@ var B777_UpperEICAS;
         
                 // Check for reverser deployment or retraction in transition
                 if ((this.engThrStatus[i] > 0.5 && this.engThrStatus[i] < 50) || (this.engRevStatus[i] > 1 && this.engRevStatus[i] < 100)) {
-                    this.refThrust[i].style.fill = "gold";
+                    this.refThrust[i].style.fill = "#FFB000";
                     this.refThrust[i].textContent = "REV";
                     this.refThrustDecimal[i].style.visibility = "hidden";
                 } else if (this.engRevStatus[i] > 100 && this.engRevStatus[i] > 1) {
@@ -219,7 +219,7 @@ var B777_UpperEICAS;
             
             this.querySelector("#CAB_ALT_Value").textContent = SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet").toFixed(0);
             if (SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet") >= 8000) {
-                this.querySelector("#CAB_ALT_Value").style.fill = "yellow";
+                this.querySelector("#CAB_ALT_Value").style.fill = "#FFB000";
             }
             else if (SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet") >= 10000) {
                 this.querySelector("#CAB_ALT_Value").style.fill = "red";
@@ -234,7 +234,7 @@ var B777_UpperEICAS;
             this.querySelector("#DELTAP_Value").textContent = deltaPValue.toFixed(1);
         
             if (deltaPValue > 9.0) {
-                this.querySelector("#DELTAP_Value").style.fill = "yellow";
+                this.querySelector("#DELTAP_Value").style.fill = "#FFB000";
             }
             if (deltaPValue > 9.5){
                 this.querySelector("#DELTAP_Value").style.fill = "red";
@@ -388,13 +388,13 @@ var B777_UpperEICAS;
                         //  return;
                         //}
                     }
-                    this.valueText.style.fill = "gold";
-                    this.valueTextBox.style.stroke = "gold";
-                    diffAndSetStyle(this.throttleMarker, 'stroke', 'gold');
-                    diffAndSetStyle(this.whiteMarker, 'stroke', 'gold');
-                    diffAndSetStyle(this.fill, 'fill', 'gold');
-                    diffAndSetStyle(this.mainArc, 'stroke', 'gold');
-                    diffAndSetStyle(this.predArc, 'stroke', 'gold');
+                    this.valueText.style.fill = "#FFB000";
+                    this.valueTextBox.style.stroke = "#FFB000";
+                    diffAndSetStyle(this.throttleMarker, 'stroke', '#FFB000');
+                    diffAndSetStyle(this.whiteMarker, 'stroke', '#FFB000');
+                    diffAndSetStyle(this.fill, 'fill', '#FFB000');
+                    diffAndSetStyle(this.mainArc, 'stroke', '#FFB000');
+                    diffAndSetStyle(this.predArc, 'stroke', '#FFB000');
                 }
                 else {
                     this.valueText.style.fill = "white";

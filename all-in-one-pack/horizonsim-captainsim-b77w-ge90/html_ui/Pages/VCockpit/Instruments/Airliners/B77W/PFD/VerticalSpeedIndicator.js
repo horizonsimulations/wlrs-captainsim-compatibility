@@ -240,7 +240,7 @@ class Jet_PFD_VerticalSpeedIndicator extends HTMLElement {
                     this.cursorSVGLine.setAttribute("x2", this.cursorPosX2.toString());
                     this.cursorSVGLine.setAttribute("y2", this.cursorPosY2.toString());
                     if (alert)
-                        this.cursorSVGLine.setAttribute("stroke", "orange");
+                        this.cursorSVGLine.setAttribute("stroke", "#FFB000");
                     else
                         this.cursorSVGLine.setAttribute("stroke", this.cursorTextColor);
                 }
@@ -266,7 +266,7 @@ class Jet_PFD_VerticalSpeedIndicator extends HTMLElement {
                         }
                     }
                     if (alert)
-                        this.cursorSVGText.setAttribute("fill", "orange");
+                        this.cursorSVGText.setAttribute("fill", "#FFB000");
                     else
                         this.cursorSVGText.setAttribute("fill", this.cursorTextColor);
                 }
