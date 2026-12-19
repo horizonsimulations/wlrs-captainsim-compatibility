@@ -1758,3 +1758,449 @@ console.log('PASS TEST-02 priority scenarios (ALT capture interrupts, FLCH IAS/M
 
 console.log('\nTEST-02 CLASSIFIED REPRODUCTIONS (' + t02Repros.length + '):');
 for (const r of t02Repros) console.log(`  - [${r.id}] (${r.category}) ${r.detail}`);
+
+// ============================================================================
+// TEST-03: Permanent regression coverage for AP-13, AP-14 and AP-15.
+// Run normally for diagnostics (exit 0 unless an unexpected regression occurs).
+// Run with --strict to fail (exit 1) when targeted confirmed defects reproduce.
+// ============================================================================
+const t03Strict = process.argv.includes('--strict');
+const t03Results = [];
+const t03Record = (id, group, passed, info) => {
+    t03Results.push({ id, group, passed, ...info });
+};
+const t03CmdCounts = h => ({
+    vsSet: h.hits('AP_VS_VAR_SET_ENGLISH').length,
+    vsOn: h.hits('K:AP_PANEL_VS_ON').length,
+    vsHold: h.hits('K:AP_PANEL_VS_HOLD').length,
+    flcOn: h.hits('K:FLIGHT_LEVEL_CHANGE_ON').length,
+    flcOff: h.hits('K:FLIGHT_LEVEL_CHANGE_OFF').length,
+    altSlot: h.hits('K:ALTITUDE_SLOT_INDEX_SET').length,
+    vsSlot: h.hits('K:VS_SLOT_INDEX_SET').length,
+    togaKey: h.hits('K:AUTO_THROTTLE_TO_GA').length,
+    bankOn: h.hits('K:AP_BANK_HOLD_ON').length
+});
+const t03StateSnapshot = h => ({
+    vert: h.selector.currentVerticalActiveState,
+    lat: h.selector.currentLateralActiveState,
+    armedAlt: h.selector.currentArmedAltitudeState,
+    guidance: h.selector._guidanceActive,
+    altHoldL: h.vars['L:AP_ALT_HOLD_ACTIVE'] ?? 0,
+    flchL: h.vars['L:AP_FLCH_ACTIVE'] ?? 0,
+    vsL: h.vars['L:AP_VS_ACTIVE'] ?? 0,
+    nativeFlc: h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'] ?? 0,
+    mcpAlt: h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'],
+    interceptStale: h.vertical._altInterceptValues !== false,
+    lastTimeStale: h.vertical._lastUpdateTime !== undefined,
+    priorMode: h.vertical._priorVerticalModeState ? h.vertical._priorVerticalModeState.mode : undefined,
+    priorAlt: h.vertical._priorVerticalModeState ? h.vertical._priorVerticalModeState.altitude : undefined
+});
+
+// ----------------------------------------------------------------------------
+// PART 1 — AP-13: Altitude capture interruption (TO / GA / missed approach)
+// Uses recovery-mode-neutral behavioral invariants pending REF-02 FCOM review.
+// ----------------------------------------------------------------------------
+function runTogaCaptureInterrupt(opts) {
+    const h = setupExtended();
+    h.sim.ap = opts.ap;
+    h.sim.ground = false;
+    h.sim.machMode = !!opts.mach;
+    h.sim.vs = opts.vs;
+    h.sim.delayKeys = !!opts.delayKeys;
+    h.sim.flightPhase = opts.flightPhase ?? 3;
+    h.vars['L:AIRLINER_FLIGHT_PHASE'] = h.sim.flightPhase;
+    h.vars['AUTOPILOT MASTER'] = opts.ap ? 1 : 0;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'] = opts.initialNativeFlc ? 1 : 0;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = opts.initialMcp;
+    const speedKey = opts.mach ? 'AUTOPILOT MACH HOLD VAR:1' : 'AUTOPILOT AIRSPEED HOLD VAR:1';
+    const initialSpeed = opts.mach ? 0.81 : 235;
+    h.vars[speedKey] = initialSpeed;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = opts.mode;
+
+    // Start outside the capture margin (0.15 * |vs|), then enter capture.
+    const margin = 0.15 * Math.abs(opts.vs);
+    h.setAlt(opts.initialMcp - margin - 250);
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, opts.mode, `${opts.id}: starts in ${opts.mode}`);
+
+    // Keep track of pilot-selected speed after any TO >900 fpm v2+10 write.
+    const speedAfterHelper = h.vars[speedKey];
+    const expectedSpeed = opts.vs > 900 && opts.mode === 'TO' && !opts.mach ? h.display.v2Speed + 10 : initialSpeed;
+    if (!opts.delayKeys) {
+        assert.equal(speedAfterHelper, expectedSpeed, `${opts.id}: helper speed rule preserved`);
+    }
+
+    // Enter ALTSCAP margin and run one capture initialization cycle.
+    h.setAlt(opts.initialMcp - Math.max(20, margin * 0.6));
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, `${opts.id}: entered ALTSCAP`);
+    h.tick(501); // initializes captureAltitude()
+
+    // Now interrupt capture with MCP changes.
+    h.clearWrites();
+    for (const nextMcp of opts.mcpSequence) {
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = nextMcp;
+        h.tick(501);
+    }
+    // Give the autopilot 3 extra cycles to settle/respond.
+    for (let i = 0; i < 3; i++) h.tick(501);
+
+    const state = t03StateSnapshot(h);
+    const cmds = t03CmdCounts(h);
+    const exitedCapture = state.vert !== h.V.ALTSCAP;
+    const oldTargetRetired = state.priorAlt !== opts.initialMcp;
+    const issuedResponse = cmds.vsSet > 0 || cmds.vsOn > 0 || cmds.flcOn > 0 || cmds.flcOff > 0 || exitedCapture;
+    const noUnwantedToga = cmds.togaKey === 0;
+    const speedIntact = h.vars[speedKey] === (opts.delayKeys ? initialSpeed : expectedSpeed);
+    assert(noUnwantedToga, `${opts.id}: unexpected K:AUTO_THROTTLE_TO_GA emitted`);
+    assert(speedIntact, `${opts.id}: pilot/helper IAS or Mach target corrupted`);
+
+    const ok = exitedCapture && oldTargetRetired && issuedResponse;
+    t03Record(opts.id, 'AP-13', ok, {
+        expected: 'Exit ALTSCAP, retire old MCP target, and respond to new target without unwanted TO/GA or speed corruption',
+        actual: ok ? 'Recovered cleanly' : `Stuck in ${state.vert} with priorAlt=${state.priorAlt}, vsSet=${cmds.vsSet}, flcOn=${cmds.flcOn}, flcOff=${cmds.flcOff}`,
+        state,
+        cmds
+    });
+}
+
+// Matrix of AP-13 interruption scenarios covering TO/GA, raise/lower, repeated changes,
+// above/below 900 fpm helper threshold, native FLC active/inactive, delayed feedback,
+// AP vs FD-only, and IAS/Mach preservation.
+for (const scenario of [
+    { id: 'AP13-TO-RAISE-ABOVE900-AP', mode: 'TO', vs: 2200, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [10000] },
+    { id: 'AP13-GA-RAISE-ABOVE900-AP', mode: 'GA', vs: 2200, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [10000] },
+    { id: 'AP13-TO-LOWER-ABOVE900-AP', mode: 'TO', vs: 2200, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [3000] },
+    { id: 'AP13-GA-LOWER-ABOVE900-AP', mode: 'GA', vs: 2200, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [3000] },
+    { id: 'AP13-TO-REPEATED-MCP-AP', mode: 'TO', vs: 2000, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [7000, 9000, 6000, 12000] },
+    { id: 'AP13-TO-BELOW900-NOFLC-AP', mode: 'TO', vs: 700, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [9000] },
+    { id: 'AP13-GA-BELOW900-NOFLC-AP', mode: 'GA', vs: 700, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [9000] },
+    { id: 'AP13-TO-BELOW900-FLCACTIVE-AP', mode: 'TO', vs: 700, ap: true, initialNativeFlc: true, initialMcp: 5000, mcpSequence: [9000] },
+    { id: 'AP13-TO-DELAYED-FEEDBACK-AP', mode: 'TO', vs: 2200, ap: true, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [10000], delayKeys: true },
+    { id: 'AP13-TO-RAISE-FDONLY', mode: 'TO', vs: 2200, ap: false, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [10000] },
+    { id: 'AP13-GA-RAISE-FDONLY', mode: 'GA', vs: 2200, ap: false, initialNativeFlc: false, initialMcp: 5000, mcpSequence: [10000] },
+    { id: 'AP13-TO-MACH-RETAIN-AP', mode: 'TO', vs: 2000, ap: true, initialNativeFlc: true, initialMcp: 25000, mcpSequence: [31000], mach: true }
+]) {
+    runTogaCaptureInterrupt(scenario);
+}
+
+// AP-13: Capture following an ILS missed approach (GS/APPR -> TO/GA -> GA -> ALTSCAP -> MCP raise).
+{
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.sim.ground = false;
+    h.sim.flightPhase = 6; // approach
+    h.sim.ias = 148;
+    h.sim.agl = 600;
+    h.sim.vs = -700;
+    h.vars['L:AIRLINER_FLIGHT_PHASE'] = 6;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 4000;
+    h.vars['L:AP_APP_ARMED'] = 1;
+    h.selector._guidanceActive = true;
+    h.selector.currentLateralActiveState = h.L.APPR;
+    h.selector.currentVerticalActiveState = h.V.GS;
+    h.setAlt(800);
+    h.tick(501);
+
+    // Engage TO/GA for missed approach (fast edge path via tick(16)).
+    h.sim.toga = true;
+    h.tick(16);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.GA, 'missed approach enters GA');
+    assert.equal(h.selector.currentLateralActiveState, h.L.GA);
+    assert.equal(h.vars['L:AP_APP_ARMED'], 0);
+
+    // Climb past 900 fpm toward missed-approach altitude 4000 ft, enter capture, then ATC clears to 8000 ft.
+    h.sim.vs = 2100;
+    h.setAlt(3500);
+    h.tick(501);
+    assert.equal(h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'], 1);
+    h.setAlt(3800);
+    h.tick(501);
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    h.tick(501); // initialize captureAltitude
+
+    h.clearWrites();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 8000;
+    for (let i = 0; i < 4; i++) h.tick(501);
+
+    const state = t03StateSnapshot(h);
+    const cmds = t03CmdCounts(h);
+    assert.equal(cmds.togaKey, 0, 'AP13-MISSED-APP-GA: no extra TO/GA toggle');
+    const ok = state.vert !== h.V.ALTSCAP && state.priorAlt !== 4000;
+    t03Record('AP13-MISSED-APP-GA', 'AP-13', ok, {
+        expected: 'Missed-approach GA exits ALTSCAP and responds when MCP climbs from 4000 to 8000 ft',
+        actual: ok ? 'Recovered cleanly' : `Stuck in ${state.vert} with priorAlt=${state.priorAlt}, vsSet=${cmds.vsSet}`,
+        state,
+        cmds
+    });
+}
+
+// AP-13: Protected normal TO and GA capture completion WITHOUT interruption.
+for (const mode of ['TO', 'GA']) {
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.sim.ground = false;
+    h.sim.vs = 2000;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 5000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = mode;
+    h.setAlt(4800);
+    h.tick(501); // enters ALTSCAP
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+    h.setAlt(4992); // within 20 ft capture threshold
+    h.tick(501); // initializes captureAltitude and captures
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTS, `normal ${mode} capture completes to ALTS`);
+    assert.equal(h.selector.pressureAltitudeTarget, 5000);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+    h.tick(501);
+    assert.equal(h.vars['L:WT_CJ4_ALT_HOLD'], 1);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 0);
+}
+
+// ----------------------------------------------------------------------------
+// PART 2 — AP-14: Capture state hygiene and ALT HOLD annunciations
+// ----------------------------------------------------------------------------
+{
+    // PTCH recovery after interrupted capture: L:AP_ALT_HOLD_ACTIVE must not remain 1.
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.PTCH;
+    h.setAlt(9800);
+    h.sim.vs = 2000;
+    h.tick(501); // enters ALTSCAP
+    h.tick(501); // tick 1 in ALTSCAP
+    const altHoldTick1 = h.vars['L:AP_ALT_HOLD_ACTIVE'];
+    h.tick(501); // tick 2 in ALTSCAP -> sets L:AP_ALT_HOLD_ACTIVE = 1
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+
+    // Record first-cycle ALT HOLD flicker defect.
+    t03Record('AP14-FIRST-CYCLE-FLICKER', 'AP-14', altHoldTick1 === 1, {
+        expected: 'L:AP_ALT_HOLD_ACTIVE stays consistently 1 on first ALTSCAP capture cycle (no 1->0 flicker)',
+        actual: `Tick 1 L:AP_ALT_HOLD_ACTIVE=${altHoldTick1}, recovered to 1 on tick 2`,
+        state: t03StateSnapshot(h),
+        cmds: t03CmdCounts(h)
+    });
+
+    // Interrupt capture -> returns to PTCH; verify ALT HOLD light clears.
+    h.clearWrites();
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 14000;
+    h.tick(501);
+    const state = t03StateSnapshot(h);
+    const cmds = t03CmdCounts(h);
+    assert.equal(state.vert, h.V.PTCH, 'PTCH recovery mode');
+    t03Record('AP14-PTCH-ALT-HOLD-FLAG', 'AP-14', state.altHoldL === 0, {
+        expected: 'L:AP_ALT_HOLD_ACTIVE clears to 0 when ALTSCAP exits back to PTCH',
+        actual: `vert=${state.vert}, L:AP_ALT_HOLD_ACTIVE=${state.altHoldL}`,
+        state,
+        cmds
+    });
+}
+{
+    // PATH -> ALTVCAP recovery when managed altitude changes (maps prior PATH -> PTCH).
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 18000;
+    h.selector._guidanceActive = true;
+    h.selector.isVNAVOn = true;
+    h.selector.currentAltitudeTracking = h.AltState.MANAGED;
+    h.selector.managedAltitudeTarget = 12000;
+    h.selector.currentVerticalActiveState = h.V.PATH;
+    h.setAlt(11800);
+    h.sim.vs = 2000;
+    h.vertical.storePriorVerticalModeState(h.V.PATH, 12000);
+    h.selector.currentVerticalActiveState = h.V.ALTVCAP;
+    h.tick(501); // tick 1
+    h.tick(501); // tick 2 -> L:AP_ALT_HOLD_ACTIVE = 1
+    h.clearWrites();
+    h.selector.managedAltitudeTarget = 15000;
+    h.tick(501); // breaks ALTVCAP -> PTCH
+    const state = t03StateSnapshot(h);
+    const cmds = t03CmdCounts(h);
+    assert.equal(state.vert, h.V.PTCH, 'PATH ALTVCAP breakout maps to PTCH');
+    t03Record('AP14-PATH-ALTVCAP-FLAG', 'AP-14', state.altHoldL === 0, {
+        expected: 'ALTVCAP breakout from PATH->PTCH clears L:AP_ALT_HOLD_ACTIVE to 0',
+        actual: `vert=${state.vert}, L:AP_ALT_HOLD_ACTIVE=${state.altHoldL}`,
+        state,
+        cmds
+    });
+}
+{
+    // Stale capture state (_altInterceptValues, _lastUpdateTime, _priorVerticalModeState)
+    // across repeated capture/breakout cycles.
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = 2000;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.VS;
+
+    let breakoutStaleIntercept = false;
+    let breakoutStaleTime = false;
+    let breakoutStalePrior = false;
+    let lastState = null;
+    for (const [startAlt, capTarget, newTarget] of [
+        [9800, 10000, 14000],
+        [13800, 14000, 18000]
+    ]) {
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = capTarget;
+        h.setAlt(startAlt);
+        h.sim.vs = 2000;
+        h.tick(501); // enters ALTSCAP
+        assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
+        h.tick(501); // populates _altInterceptValues and _lastUpdateTime
+        assert.notEqual(h.vertical._altInterceptValues, false);
+        assert.notEqual(h.vertical._lastUpdateTime, undefined);
+
+        h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = newTarget;
+        h.tick(501); // breakout tick back to VS
+        assert.equal(h.selector.currentVerticalActiveState, h.V.VS);
+        breakoutStaleIntercept = breakoutStaleIntercept || h.vertical._altInterceptValues !== false;
+        breakoutStaleTime = breakoutStaleTime || h.vertical._lastUpdateTime !== undefined;
+        breakoutStalePrior = breakoutStalePrior || h.vertical._priorVerticalModeState !== undefined;
+        lastState = t03StateSnapshot(h);
+        // Settle one cycle in VS before next capture.
+        h.tick(501);
+    }
+    const clean = !breakoutStaleIntercept && !breakoutStaleTime && !breakoutStalePrior;
+    t03Record('AP14-STALE-CAPTURE-STATE', 'AP-14', clean, {
+        expected: 'Breakout clears _altInterceptValues, _lastUpdateTime and _priorVerticalModeState immediately on exit',
+        actual: `staleIntercept=${breakoutStaleIntercept}, staleLastTime=${breakoutStaleTime}, stalePrior=${breakoutStalePrior}`,
+        state: lastState,
+        cmds: t03CmdCounts(h)
+    });
+}
+{
+    // Protected behavior: normal ALT HOLD engagement and drift recovery must KEEP ALT HOLD lit.
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 1;
+    h.selector._guidanceActive = true;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.setAlt(12000);
+    h.selector.handleAltHoldPressed();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALT);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+    h.setAlt(12040); // +40 ft drift -> -400 fpm correction
+    h.tick(501);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, 'drift correction must preserve ALT HOLD indication');
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -400);
+    h.setAlt(12005); // back inside +/-10 ft deadband
+    h.tick(501);
+    assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 0);
+}
+
+// ----------------------------------------------------------------------------
+// PART 3 — AP-15: Invalid guidance initialization & automatic recovery
+// ----------------------------------------------------------------------------
+for (const cfg of [
+    { id: 'AP15-NAN-BANK', field: 'bank', bad: NaN, badTicks: 1, fd: 0 },
+    { id: 'AP15-NAN-HEADING', field: 'heading', bad: NaN, badTicks: 1, fd: 0 },
+    { id: 'AP15-NAN-VS', field: 'vs', bad: NaN, badTicks: 1, fd: 0 },
+    { id: 'AP15-INF-BANK', field: 'bank', bad: Infinity, badTicks: 1, fd: 0 },
+    { id: 'AP15-NEG-INF-VS', field: 'vs', bad: -Infinity, badTicks: 1, fd: 0 },
+    { id: 'AP15-UNDEF-HEADING', field: 'heading', bad: undefined, badTicks: 1, fd: 0 },
+    { id: 'AP15-MULTI-BAD-BANK-AP', field: 'bank', bad: NaN, badTicks: 3, fd: 0 },
+    { id: 'AP15-NAN-BANK-FDONLY', field: 'bank', bad: NaN, badTicks: 2, fd: 1 }
+]) {
+    const h = setupExtended();
+    const ap = cfg.fd === 0;
+    h.sim.ap = ap;
+    h.sim.bank = 0;
+    h.sim.heading = 180;
+    h.sim.vs = 1000;
+    h.sim[cfg.field] = cfg.bad;
+    h.vars['AUTOPILOT MASTER'] = ap ? 1 : 0;
+    h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = cfg.fd;
+    h.clearWrites();
+
+    for (let i = 0; i < cfg.badTicks; i++) h.tick(501);
+    const cmdsDuringBad = h.hits('K:AP_PANEL_VS_ON').length;
+    assert.equal(cmdsDuringBad, 0, `${cfg.id}: must not engage basic modes on invalid input`);
+
+    // Restore valid readings WITHOUT disconnecting AP or FD.
+    h.sim.bank = 0;
+    h.sim.heading = 180;
+    h.sim.vs = 1000;
+    h.tick(501);
+    h.tick(501); // confirm no duplicate commands on subsequent valid tick
+
+    const state = t03StateSnapshot(h);
+    const cmds = t03CmdCounts(h);
+    const recoveredWithoutDisconnect = cmds.vsOn === 1 && state.vert === h.V.VS && state.lat === h.L.HDGHOLD;
+
+    // Verify full disconnect + re-engage still recovers cleanly as fallback.
+    if (!recoveredWithoutDisconnect) {
+        h.sim.ap = false;
+        h.vars['AUTOPILOT MASTER'] = 0;
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = 0;
+        h.tick(501);
+        h.clearWrites();
+        h.sim.ap = ap;
+        h.vars['AUTOPILOT MASTER'] = ap ? 1 : 0;
+        h.vars['AUTOPILOT FLIGHT DIRECTOR ACTIVE:1'] = cfg.fd;
+        h.tick(501);
+        assert.equal(h.hits('K:AP_PANEL_VS_ON').length, 1, `${cfg.id}: fallback after disconnect must engage`);
+    }
+
+    t03Record(cfg.id, 'AP-15', recoveredWithoutDisconnect, {
+        expected: 'Auto-recover basic modes once valid readings return (1 K:AP_PANEL_VS_ON, no disconnect needed, no duplicates)',
+        actual: recoveredWithoutDisconnect
+            ? 'Auto-recovered cleanly without disconnect'
+            : `Stuck with _guidanceActive=${state.guidance}, vert=${state.vert}, vsOn=${cmds.vsOn} until full AP+FD disconnect`,
+        state,
+        cmds
+    });
+}
+{
+    // Diagnostic note: null * RAD2DEG coerces to 0 in JS (passes Number.isFinite(0)).
+    const h = setupExtended();
+    h.sim.ap = true;
+    h.sim.bank = null;
+    h.sim.heading = 180;
+    h.sim.vs = 1000;
+    h.vars['AUTOPILOT MASTER'] = 1;
+    h.tick(501);
+    const bankCoerced = h.hits('K:AP_PANEL_VS_ON').length === 1 && h.selector.currentLateralActiveState === h.L.HDGHOLD;
+    t03Record('AP15-NULL-BANK-COERCION', 'AP-15-INFO', !bankCoerced, {
+        expected: 'Unavailable (null) bank read should be rejected (informational: mock coercion note)',
+        actual: bankCoerced
+            ? 'null * RAD2DEG coerced to 0 and engaged HDGHOLD/VS (verify whether MSFS can ever return null)'
+            : 'null bank rejected',
+        state: t03StateSnapshot(h),
+        cmds: t03CmdCounts(h)
+    });
+}
+
+// Summary & strict gate
+const t03ConfirmedFailures = t03Results.filter(r => !r.passed && r.group !== 'AP-15-INFO');
+const t03InfoNotes = t03Results.filter(r => r.group === 'AP-15-INFO');
+const t03Passed = t03Results.filter(r => r.passed);
+
+console.log(`\nTEST-03 SUMMARY: ${t03Passed.length} passed, ${t03ConfirmedFailures.length} confirmed target defects reproduced, ${t03InfoNotes.length} informational notes (mode: ${t03Strict ? 'STRICT' : 'NORMAL'})`);
+for (const r of t03ConfirmedFailures) {
+    console.log(`  [DEFECT] ${r.id} (${r.group}): actual="${r.actual}" | expected="${r.expected}" | vert=${r.state.vert} altHoldL=${r.state.altHoldL} nativeFlc=${r.state.nativeFlc} priorAlt=${r.state.priorAlt} | cmds=${JSON.stringify(r.cmds)}`);
+}
+for (const r of t03InfoNotes) {
+    if (!r.passed) {
+        console.log(`  [INFO]   ${r.id}: ${r.actual}`);
+    }
+}
+if (t03Strict && t03ConfirmedFailures.length > 0) {
+    console.error(`STRICT MODE FAILED: ${t03ConfirmedFailures.length} targeted confirmed defect(s) still reproduced.`);
+    process.exitCode = 1;
+}
