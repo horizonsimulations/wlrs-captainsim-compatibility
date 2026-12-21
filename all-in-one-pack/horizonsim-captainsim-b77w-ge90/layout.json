@@ -1758,7 +1758,7 @@
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/engines.cfg",
       "size": 6400,
-      "date": 133691625311296603
+      "date": 134423393466831526
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/final.FLT",
@@ -1767,8 +1767,8 @@
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/flight_model.cfg",
-      "size": 36932,
-      "date": 134420827618033165
+      "size": 36931,
+      "date": 134423393465977243
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/gameplay.cfg",
