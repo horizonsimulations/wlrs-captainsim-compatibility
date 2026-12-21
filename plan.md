@@ -1,6 +1,13 @@
 # B77W development plan
 
-**Version 0.9.5 · Reworked-AP-Logic · installed aircraft `c631ac8`**
+**Version 0.9.6 · Reworked-AP-Logic · installed aircraft `4682b45`**
+
+## Cycle 06B.2 GE90 and FMC
+
+- ecd0025 replaces the local thrust multiplier dip at 23% corrected N1 and Mach 0.22 with 0.04228, interpolated between the original 20% and 25% rows. This is a simulator estimate pending flight tests.
+- 01fe75b sets the required legacy fuel_flow_gain to zero per the [MSFS 2020 SDK](https://docs.flightsimulator.com/html/Content_Configuration/SimObjects/Aircraft_SimO/engines_cfg.htm). It has no documented spool effect. Retain starter_N1_rate 16, normal spool settings, PID and fuel_flow_scalar 0.633 pending measured starts, TO/GA and cruise burn.
+- da879f3 uses two engine flows for FMC predictions, corrects POS FUEL units and prevents the zero-distance padding loop. f6f7e13 checks GE90 table interpolation and response. AntiGravity found a pre-existing Mach table crossover at throttle 0.35 and inverse pressure ratio 7.572. The test tracks those exact values separately from new crossings.
+- All ten offline suites passed. The response checks use bounded interpolation and cannot establish actual simulator timing or burn. Verified all 366 files in Community and the v0.9.5 backup under MSFS LocalCache at `B77W-Backups/Cycle06B2-20261221-102656/c631ac8`. See the [pilot checks](B77W-NEXT-SESSION.md).
 
 ## Cycle 06B.1 configuration fixes
 
@@ -9,7 +16,7 @@
 - 06b2871 adds AntiGravity checks. The two defects triggered four failures on v0.9.4. All seven offline suites now pass. The 17 configuration observations need review before tuning.
 - Verified all 366 files for Community and the v0.9.4 rollback copy in MSFS LocalCache under `B77W-Backups/Cycle06B1-20261221-101023/02d6c18`. See the [pilot checklist](B77W-NEXT-SESSION.md).
 
-After pilot feedback, investigate GE90 thrust and fuel flow in 06B.2, then inertia, flap aerodynamics and handling in 06B.3. Keep tested workarounds and compare one change at a time.
+After pilot feedback, review engine calibration before investigating inertia, flap aerodynamics and handling in 06B.3. Keep tested workarounds and compare one change at a time.
 
 ## Cycle 06A performance checks
 

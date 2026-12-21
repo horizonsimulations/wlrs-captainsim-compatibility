@@ -1,6 +1,14 @@
-# B77W v0.9.5 pilot checklist
+# B77W v0.9.6 pilot checklist
 
-Community build `c631ac8` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `4682b45` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+## Cycle 06B.2 simulator checks
+
+1. Record airport, outside temperature, aircraft weight, packs and anti-ice. Time each engine from fuel RUN to stable idle. Note N1, N2 and fuel flow with units.
+2. During normal takeoff, record starting N1, selected thrust limit, time from TO/GA to target N1 and any overshoot. A short video showing the levers and EICAS helps separate command delay from spool time.
+3. At steady cruise, record flight level, Mach, gross weight, temperature, both fuel flows and total fuel. Repeat after ten minutes at 1x with the APU off. Compare the total fuel decrease to one sixth of the average combined hourly flow in matching units.
+4. Check PROGRESS and POS REPORT in KG and LB. POS FUEL should follow the selected units. PROGRESS uses current groundspeed and engine flow, so its estimate can change during climb and descent. Check the CDU still responds as distance reaches zero.
+5. On descent or approach, note any surge near Mach 0.22 at low power. If practical, save a short clip showing Mach, IAS, N1 and thrust mode. The table uses corrected N1, so the displayed value can differ.
 
 ## Cycle 06B.1 simulator checks
 
