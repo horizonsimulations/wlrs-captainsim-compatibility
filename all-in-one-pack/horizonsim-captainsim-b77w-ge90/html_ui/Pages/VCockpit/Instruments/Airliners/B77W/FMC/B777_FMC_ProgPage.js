@@ -13,8 +13,10 @@ class B777_FMC_ProgPage {
         let speed = Simplane.getGroundSpeed();
         let currentTime = SimVar.GetGlobalVarValue("ZULU TIME", "seconds");
         let currentFuel = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons") * SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "pounds") / 1000;
-        let currentFuelFlow = SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:1", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:2", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:3", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:4", "pound per hour");
-        currentFuelFlow = currentFuelFlow / 1000;
+        const currentFuelFlow = fmc.getEngineFuelFlowKlbPerHour();
+        const estimateFuel = distance => Number.isFinite(currentFuelFlow) && Number.isFinite(currentFuel)
+            ? fmc.computeFuelLeft(distance, speed, currentFuel, currentFuelFlow)
+            : NaN;
         let machMode = Simplane.getAutoPilotMachModeActive();
         let waypointActiveCell = "";
         let waypointActiveDistanceCell = "";
@@ -25,7 +27,7 @@ class B777_FMC_ProgPage {
             waypointActiveCell = waypointActive.ident;
             waypointActiveDistance = Avionics.Utils.computeGreatCircleDistance(planeCoordinates, waypointActive.infos.coordinates);
             if (isFinite(waypointActiveDistance)) {
-                for (let i = 0; i < 3 - Math.log10(waypointActiveDistance); i++) {
+                for (let i = 0; i < 4 - waypointActiveDistance.toFixed(0).length; i++) {
                     waypointActiveDistanceCell += "&nbsp";
                 }
                 waypointActiveDistanceCell += waypointActiveDistance.toFixed(0) + " ";
@@ -38,11 +40,11 @@ class B777_FMC_ProgPage {
                 else {
                     waypointActiveDistanceCell += "&nbsp&nbsp&nbsp&nbsp&nbsp";
                 }
-                let fuelLeft = fmc.computeFuelLeft(waypointActiveDistance, speed, currentFuel, currentFuelFlow);
+                let fuelLeft = estimateFuel(waypointActiveDistance);
                 let units = fmc.useLbs;
                 if (isFinite(fuelLeft)) {
                     if (!units) {
-                        waypointActiveFuelCell = (fuelLeft / 2.204).toFixed(1);
+                        waypointActiveFuelCell = (fuelLeft / 2.204623).toFixed(1);
                     }
                     else {
                         waypointActiveFuelCell = fuelLeft.toFixed(1);
@@ -63,7 +65,7 @@ class B777_FMC_ProgPage {
                     let d = Avionics.Utils.computeGreatCircleDistance(waypointActive.infos.coordinates, waypointActiveNext.infos.coordinates);
                     if (isFinite(d)) {
                         waypointActiveNextDistance = d + waypointActiveDistance;
-                        for (let i = 0; i < 3 - Math.log10(waypointActiveNextDistance); i++) {
+                        for (let i = 0; i < 4 - waypointActiveNextDistance.toFixed(0).length; i++) {
                             waypointActiveNextDistanceCell += "&nbsp";
                         }
                         waypointActiveNextDistanceCell += waypointActiveNextDistance.toFixed(0) + " ";
@@ -76,11 +78,11 @@ class B777_FMC_ProgPage {
                         else {
                             waypointActiveNextDistanceCell += "&nbsp&nbsp&nbsp&nbsp&nbsp";
                         }
-                        let fuelLeft = fmc.computeFuelLeft(waypointActiveNextDistance, speed, currentFuel, currentFuelFlow);
+                        let fuelLeft = estimateFuel(waypointActiveNextDistance);
                         let units = fmc.useLbs;
                         if (isFinite(fuelLeft)) {
                             if (!units) {
-                                waypointActiveNextFuelCell = (fuelLeft / 2.204).toFixed(1);
+                                waypointActiveNextFuelCell = (fuelLeft / 2.204623).toFixed(1);
                             }
                             else {
                                 waypointActiveNextFuelCell = fuelLeft.toFixed(1);
@@ -112,7 +114,7 @@ class B777_FMC_ProgPage {
                 destinationDistance -= waypointActive.cumulativeDistanceInFP;
                 destinationDistance += fmc.flightPlanManager.getDistanceToActiveWaypoint();
                 if (isFinite(destinationDistance)) {
-                    for (let i = 0; i < 3 - Math.log10(destinationDistance); i++) {
+                    for (let i = 0; i < 4 - destinationDistance.toFixed(0).length; i++) {
                         destinationDistanceCell += "&nbsp";
                     }
                     destinationDistanceCell += destinationDistance.toFixed(0) + " ";
@@ -125,11 +127,11 @@ class B777_FMC_ProgPage {
                     else {
                         destinationDistanceCell += "&nbsp&nbsp&nbsp&nbsp&nbsp";
                     }
-                    let fuelLeft = fmc.computeFuelLeft(destinationDistance, speed, currentFuel, currentFuelFlow);
+                    let fuelLeft = estimateFuel(destinationDistance);
                     let units = fmc.useLbs;
                     if (isFinite(fuelLeft)) {
                         if (!units) {
-                            destinationFuelCell = (fuelLeft / 2.204).toFixed(1);
+                            destinationFuelCell = (fuelLeft / 2.204623).toFixed(1);
                         }
                         else {
                             destinationFuelCell = fuelLeft.toFixed(1);

@@ -31,15 +31,13 @@ class FMC_PosReport {
         let tempCell = `${SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "Celsius").toFixed(0)}°C`
         let spdCell = SimVar.GetSimVarValue("AUTOPILOT AIRSPEED HOLD VAR", "mach").toFixed(0);
         let windCell = `${SimVar.GetSimVarValue("AMBIENT WIND DIRECTION", "Degrees").toFixed(0)}°/ ${SimVar.GetSimVarValue("AMBIENT WIND VELOCITY", "Knots").toFixed(0)}KT`;
-        let posFuelCell = fmc.getBlockFuel(true).toFixed(1);
+        const fuelOnBoard = fmc.getBlockFuel(fmc.useLbs);
+        const posFuelCell = Number.isFinite(fuelOnBoard) ? fuelOnBoard.toFixed(1) : "";
         let companySendCell = "SEND";
         let atcSendCell = "SEND";
 
         let speed = Simplane.getGroundSpeed();
         let currentTime = SimVar.GetGlobalVarValue("LOCAL TIME", "seconds");
-        let currentFuel = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons") * SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "pounds") / 1000;
-        let currentFuelFlow = SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:1", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:2", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:3", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:4", "pound per hour");
-        currentFuelFlow = currentFuelFlow / 1000;
         let destinationCell = "";
         let destination = fmc.flightPlanManager.getDestination();
         let destEtaCell = "";
@@ -52,7 +50,7 @@ class FMC_PosReport {
                 destinationDistance -= waypointActive.distanceInFP;
                 destinationDistance += fmc.flightPlanManager.getDistanceToActiveWaypoint();
                 if (isFinite(destinationDistance)) {
-                    for (let i = 0; i < 3 - Math.log10(destinationDistance); i++) {
+                    for (let i = 0; i < 4 - destinationDistance.toFixed(0).length; i++) {
                         destEtaCell += "&nbsp";
                     }
                     destEtaCell += destinationDistance.toFixed(0) + " ";

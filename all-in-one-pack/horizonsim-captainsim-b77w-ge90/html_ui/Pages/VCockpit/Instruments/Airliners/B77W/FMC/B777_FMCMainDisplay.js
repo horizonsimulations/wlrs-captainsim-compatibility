@@ -2819,6 +2819,12 @@ class FMCMainDisplay extends BaseAirliners {
         etaSeconds = etaSeconds % 86400;
         return etaSeconds;
     }
+    getEngineFuelFlowKlbPerHour() {
+        const left = SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:1", "pound per hour");
+        const right = SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:2", "pound per hour");
+        if (!Number.isFinite(left) || !Number.isFinite(right) || left < 0 || right < 0) return NaN;
+        return (left + right) / 1000;
+    }
     computeFuelLeft(distance, speed = NaN, currentFuel = NaN, currentFuelFlow = NaN) {
         if (isNaN(speed)) {
             speed = Simplane.getGroundSpeed();
@@ -2830,8 +2836,7 @@ class FMCMainDisplay extends BaseAirliners {
             currentFuel = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons") * SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "kilograms") / 1000;
         }
         if (isNaN(currentFuelFlow)) {
-            currentFuelFlow = SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:1", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:2", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:3", "pound per hour") + SimVar.GetSimVarValue("TURB ENG FUEL FLOW PPH:4", "pound per hour");
-            currentFuelFlow = currentFuelFlow / 1000 / 2.204623;
+            currentFuelFlow = this.getEngineFuelFlowKlbPerHour() / 2.204623;
         }
         let time = distance / speed;
         let fuel = currentFuelFlow * time;
