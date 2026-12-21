@@ -37,7 +37,7 @@ class FMCMainDisplay extends BaseAirliners {
         this._routeReservedWeight = NaN;
         this._routeReservedPercent = 0;
         this.zeroFuelWeight = 0;
-        this.zeroFuelWeightMassCenter = 0;
+        this.zeroFuelWeightMassCenter = NaN;
         this.takeOffTrim = NaN;
         this._takeOffFlap = -1;
         this.blockFuel = 0;
@@ -1515,7 +1515,8 @@ class FMCMainDisplay extends BaseAirliners {
     }
     setZeroFuelCG(s, callback = EmptyCallback.Boolean) {
         let value = parseFloat(s);
-        if (isFinite(value) && value > 0 && value < 100) {
+        if (Number.isFinite(value) && value >= 14 && value <= 44) {
+            this._lastMeasuredCG = SimVar.GetSimVarValue("CG PERCENT", "percent");
             this.zeroFuelWeightMassCenter = value;
             this.updateTakeOffTrim();
             return callback(true);
@@ -2493,12 +2494,32 @@ class FMCMainDisplay extends BaseAirliners {
     updateFuelVars() {
         return new Promise(resolve => {
             this.getCurrentWeight().then(w => {
-                let grossWeight = w / 1000;
-                if (Math.floor(this._fuelVarsUpdatedGrossWeight) != Math.floor(grossWeight)) {
+                const grossWeight = w / 1000;
+                if (!Number.isFinite(grossWeight) || grossWeight <= 0) return resolve();
+                const cg = SimVar.GetSimVarValue("CG PERCENT", "percent");
+                const validCG = Number.isFinite(cg) && cg > 0 && cg < 100;
+                const cgChanged = validCG && (!Number.isFinite(this._lastMeasuredCG) ||
+                    Math.abs(cg - this._lastMeasuredCG) >= 0.01);
+                const previous = this._fuelVarsUpdatedGrossWeight;
+                const refreshPlan = Math.floor(previous) !== Math.floor(grossWeight);
+                // Preserve a pilot entry until the aircraft loading actually changes.
+                if (validCG && (cgChanged || refreshPlan)) {
+                    this._lastMeasuredCG = cg;
+                    this.zeroFuelWeightMassCenter = cg;
+                }
+                const fuel = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons") *
+                    SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "kilograms") / 1000;
+                const validFuel = Number.isFinite(fuel) && fuel >= 0 && fuel < grossWeight;
+                const massChanged = validFuel && (previous !== grossWeight || this._lastMeasuredFuel !== fuel);
+                if (massChanged) {
                     this._fuelVarsUpdatedGrossWeight = grossWeight;
-                    this.blockFuel = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons") * SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "kilograms") / 1000;
-                    this.zeroFuelWeight = this._fuelVarsUpdatedGrossWeight - this.blockFuel;
-                    this.zeroFuelWeightMassCenter = SimVar.GetSimVarValue("CG PERCENT", "percent");
+                    this._lastMeasuredFuel = fuel;
+                    this.blockFuel = fuel;
+                    this.zeroFuelWeight = grossWeight - fuel;
+                }
+                if (massChanged || cgChanged || refreshPlan) this.updateTakeOffTrim();
+                // Keep the existing tonne threshold for V-speeds and GPS trip queries.
+                if (refreshPlan && validFuel) {
                     this.updateVSpeeds();
                     let waypointsNumber = SimVar.GetSimVarValue("C:fs9gps:FlightPlanWaypointsNumber", "number", this.instrumentIdentifier);
                     if (waypointsNumber > 1) {

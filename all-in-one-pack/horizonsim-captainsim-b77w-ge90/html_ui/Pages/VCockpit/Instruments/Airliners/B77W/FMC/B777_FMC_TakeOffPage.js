@@ -108,7 +108,7 @@ class FMCTakeOffPage {
         }
         thrustCell = selectedTemp.toFixed(0) + "°\xa0\xa0\xa0TO" + modeText;
         let cgCell = "--%";
-        if (isFinite(fmc.zeroFuelWeightMassCenter)) {
+        if (Number.isFinite(fmc.zeroFuelWeightMassCenter) && fmc.zeroFuelWeightMassCenter > 0) {
             cgCell = fmc.zeroFuelWeightMassCenter.toFixed(1) + "%";
         }
         let runwayCell = "---";
@@ -127,7 +127,7 @@ class FMCTakeOffPage {
         };
         let trimCell = "";
 
-        if (isFinite(fmc.takeOffTrim)) {
+        if (Number.isFinite(fmc.takeOffTrim) && fmc.takeOffTrim > 0) {
             trimCell = fmc.takeOffTrim.toFixed(2)+"\xa0\xa0\xa0\xa0\xa0\xa0\xa0\xa0";
         }
         let taxiBurn = 2;
