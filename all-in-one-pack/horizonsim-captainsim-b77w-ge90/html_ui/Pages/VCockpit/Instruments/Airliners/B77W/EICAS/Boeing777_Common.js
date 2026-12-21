@@ -8,13 +8,10 @@ var Boeing;
             this.refresh("", true);
         }
 
-        getText(phase, mode) {
+        getText(phase, mode, takeoff) {
             let text = "-";
-            let alt = Simplane.getAltitude();
-            let thrRedAlt = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
-
             if (phase <= FlightPhase.FLIGHT_PHASE_CLIMB) 
-                text = `${(alt <= thrRedAlt && phase <= FlightPhase.FLIGHT_PHASE_TAKEOFF) ? "TO" :  "CLB"}${(mode == 1 || mode == 2) ? " - " + mode : ""}`;
+                text = `${takeoff ? "TO" :  "CLB"}${(mode == 1 || mode == 2) ? " - " + mode : ""}`;
             else if (phase <= FlightPhase.FLIGHT_PHASE_CRUISE)
                 text = `CRZ`;
 
@@ -26,13 +23,15 @@ var Boeing;
             let mode = 0;
             let alt = Simplane.getAltitude();
             let thrRedAlt = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
-            if (phase <= FlightPhase.FLIGHT_PHASE_TAKEOFF && alt < thrRedAlt) {
+            if (!Number.isFinite(alt) || !Number.isFinite(thrRedAlt)) return;
+            const takeoff = phase <= FlightPhase.FLIGHT_PHASE_CLIMB && (Simplane.getIsGrounded() || alt < thrRedAlt);
+            if (takeoff) {
                 mode = Simplane.getEngineThrustTakeOffMode(0);
             }
             else {
                 mode = Simplane.getEngineThrustClimbMode(0);
             }
-            let tmaText = this.getText(phase, mode);
+            let tmaText = this.getText(phase, mode, takeoff);
             this.refresh(tmaText);
         }
         refresh(_text, _force = false) {

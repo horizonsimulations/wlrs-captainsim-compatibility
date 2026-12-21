@@ -861,7 +861,7 @@ function runEdgeCases() {
     const firstWrites = h2.writesFor('AUTOPILOT THROTTLE MAX THRUST').length;
     h2.tick(501);
     const totalWrites = h2.writesFor('AUTOPILOT THROTTLE MAX THRUST').length;
-    record('E-DUPLICATE-UPDATES', 'E', 'D',
+    record('E-DUPLICATE-UPDATES', 'E', firstWrites === 1 && totalWrites === 2 ? 'D' : 'A',
         'Repeated ticks remain deterministic (note competing writes per tick tracked in A-COMPETING-THRUST-WRITES)',
         `tick1Writes=${firstWrites}, tick2Total=${totalWrites}`);
 

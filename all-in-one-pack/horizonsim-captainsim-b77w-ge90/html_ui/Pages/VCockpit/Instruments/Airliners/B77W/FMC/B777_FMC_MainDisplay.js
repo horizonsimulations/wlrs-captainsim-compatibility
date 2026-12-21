@@ -1085,10 +1085,6 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             }
             this._apHasDeactivated = !currentApMasterStatus && this._previousApMasterStatus;
             this._previousApMasterStatus = currentApMasterStatus;
-            if (this.currentFlightPhase <= FlightPhase.FLIGHT_PHASE_TAKEOFF) {
-                let n1 = this.getThrustTakeOffLimit() / 100;
-                this.publishThrustLimit(n1);
-            }
             if (!this._navModeSelector) {
                 this._navModeSelector = new B777RSNavModeSelector(this.flightPlanManager, this);
             }
@@ -1195,54 +1191,23 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             if (this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.TO || this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.GA) {
                 this.handleTogaMode();
             }
-            if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_TAKEOFF) {
-                if (this.getIsVNAVActive()) {
-                    let speed = this.getTakeOffManagedSpeed();
-                    this.setAPManagedSpeed(speed, Aircraft.B777);
-                    //Sets CLB Thrust when passing thrust reduction altitude
-                    let alt = Simplane.getAltitudeAboveGround();
-                    let thrRedAlt = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
-                    let n1 = 99;
-                    if (alt < thrRedAlt) {
-                        n1 = this.getThrustTakeOffLimit() / 100;
-                        this.publishThrustLimit(n1);
-                    }  
-                    else {
-                        n1 = this.getThrustClimbLimit() / 100;
-                        speed = this.getClbManagedSpeed();
-                        this.publishThrustLimit(n1);
-                    }
+            const phase = this.currentFlightPhase;
+            const managed = this.getIsVNAVActive();
+            if (phase < FlightPhase.FLIGHT_PHASE_TAKEOFF || (phase === FlightPhase.FLIGHT_PHASE_TAKEOFF && !managed)) {
+                this.publishThrustLimit(this.getThrustTakeOffLimit() / 100);
+            } else if (managed && (phase === FlightPhase.FLIGHT_PHASE_TAKEOFF || phase === FlightPhase.FLIGHT_PHASE_CLIMB)) {
+                const speed = phase === FlightPhase.FLIGHT_PHASE_TAKEOFF ? this.getTakeOffManagedSpeed() : this.getClbManagedSpeed();
+                if (Number.isFinite(speed) && speed > 0) this.setAPManagedSpeed(speed, Aircraft.B777);
+                //Sets CLB Thrust when passing thrust reduction altitude
+                const altitude = Simplane.getAltitude();
+                const threshold = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
+                if (Number.isFinite(altitude) && Number.isFinite(threshold)) {
+                    const takeoff = Simplane.getIsGrounded() || altitude < threshold;
+                    this.publishThrustLimit((takeoff ? this.getThrustTakeOffLimit() : this.getThrustClimbLimit()) / 100);
                 }
-            }
-            else if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_CLIMB) {
-                if (this.getIsVNAVActive()) {
-                    let speed = this.getClbManagedSpeed();
-                    this.setAPManagedSpeed(speed, Aircraft.B777);
-                    let alt = Simplane.getAltitudeAboveGround();
-                    let n1 = 106;
-                    if (alt < this.thrustReductionAltitude) {
-                        n1 = this.getThrustTakeOffLimit() / 100;
-                    }
-                    else {
-                        n1 = this.getThrustClimbLimit() / 100;
-                    }
-                    this.publishThrustLimit(n1);
-                }
-            }
-            else if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_CRUISE) {
-                if (this.getIsVNAVActive()) {
-                    let speed = this.getCrzManagedSpeed();
-                    this.setAPManagedSpeed(speed, Aircraft.B777);
-                    let alt = Simplane.getAltitudeAboveGround();
-                    let n1 = 106;
-                    if (alt < this.thrustReductionAltitude) {
-                        n1 = this.getThrustTakeOffLimit() / 100;
-                    }
-                    else {
-                        n1 = this.getThrustClimbLimit() / 100;
-                    }
-                    this.publishThrustLimit(n1);
-                }
+            } else if (managed && phase === FlightPhase.FLIGHT_PHASE_CRUISE) {
+                this.setAPManagedSpeed(this.getCrzManagedSpeed(), Aircraft.B777);
+                this.publishThrustLimit(this.getThrustClimbLimit() / 100);
             }
             else if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_DESCENT) {
                 if (this.getIsVNAVActive()) {

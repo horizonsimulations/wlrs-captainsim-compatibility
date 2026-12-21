@@ -2323,25 +2323,29 @@ class FMCMainDisplay extends BaseAirliners {
     }
     onFMCFlightPlanLoaded() {
     }
+    departureElevationFeet() {
+        const origin = this.flightPlanManager.getOrigin();
+        if (!origin) return NaN;
+        const plan = this.flightPlanManager.getCurrentFlightPlan();
+        const runway = plan && this.runwayElevationFeet(plan, true);
+        // A zero waypoint altitude can be an unpopulated WT field at an elevated airport.
+        if (Number.isFinite(origin.altitudeinFP) && (origin.altitudeinFP !== 0 || runway === -1)) {
+            return Math.round(origin.altitudeinFP / 10) * 10;
+        }
+        return Number.isFinite(runway) && runway !== -1 ? runway : NaN;
+    }
     recalculateTHRRedAccTransAlt() {
-        let origin = this.flightPlanManager.getOrigin();
-        const departure = origin && origin.infos && origin.infos.oneWayRunways;
-        if (departure && departure[0] && Number.isFinite(departure[0].elevation)) {
-            let altitude = Math.round(origin.infos.oneWayRunways[0].elevation * 3.28 / 10) * 10;
+        const origin = this.flightPlanManager.getOrigin();
+        const field = this.departureElevationFeet();
+        const altitude = Number.isFinite(field) ? field : Simplane.getAltitude();
+        if (Number.isFinite(altitude)) {
             this.thrustReductionAltitude = altitude + 1500;
             this.accelerationAltitude = altitude + 3000;
-            if (origin.infos instanceof AirportInfo) {
-                this.transitionAltitude = origin.infos.transitionAltitude;
-            }
             SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);
             SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
         }
-        else {
-            const altitude = Simplane.getAltitude();
-            if (Number.isFinite(altitude)) {
-                SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", altitude + 1500);
-                SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", altitude + 3000);
-            }
+        if (origin && origin.infos instanceof AirportInfo && Number.isFinite(origin.infos.transitionAltitude)) {
+            this.transitionAltitude = origin.infos.transitionAltitude;
         }
         const destination = this.flightPlanManager.getDestination();
         if (destination && destination.infos instanceof AirportInfo) {
