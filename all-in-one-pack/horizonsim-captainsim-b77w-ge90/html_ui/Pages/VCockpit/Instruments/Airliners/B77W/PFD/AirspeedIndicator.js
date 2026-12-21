@@ -533,19 +533,22 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
         return marker;
     }
     getStallSpeed1G() {
-        let flapSetting = SimVar.GetSimVarValue("TRAILING EDGE FLAPS LEFT ANGLE", "degrees");
-        let grossWeight = Math.round(Simplane.getWeight() / 1000);
-        let a = -0.0008 * grossWeight - 0.5617;
-        let b = 0.2237 * grossWeight + 75.764;
-        let c = 0.0326 * grossWeight + 25.248;
-        if (flapSetting === 0) {
-            let stallSpeed1G = a * flapSetting + b + c;
-            return stallSpeed1G;
+        // Keep the existing clean and extended estimates. Blend the clean increment
+        // over slat travel to the B77W mid position (10 degrees), independent of lever timing.
+        const trailing = SimVar.GetSimVarValue("TRAILING EDGE FLAPS LEFT ANGLE", "degrees");
+        const leading = SimVar.GetSimVarValue("LEADING EDGE FLAPS LEFT ANGLE", "degrees");
+        const tonnes = Simplane.getWeight() / 1000;
+        if (!Number.isFinite(tonnes) || tonnes <= 0 || !Number.isFinite(trailing)) {
+            return this._lastStallSpeed1G || 0;
         }
-        else {
-            let stallSpeed1G = a * flapSetting + b;
-            return stallSpeed1G;
-        }
+        const flapSetting = Math.max(0, Math.min(30, trailing));
+        const extension = Number.isFinite(leading) ? leading / 10 : flapSetting;
+        const slats = Math.max(0, Math.min(1, extension));
+        const a = -0.0008 * tonnes - 0.5617;
+        const b = 0.2237 * tonnes + 75.764;
+        const c = 0.0326 * tonnes + 25.248;
+        this._lastStallSpeed1G = a * flapSetting + b + c * (1 - slats);
+        return this._lastStallSpeed1G;
     }
     update(dTime) {
         let indicatedSpeed = Simplane.getIndicatedSpeed();
@@ -564,7 +567,7 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
         let lowestSelectableSpeed = Simplane.getLowestSelectableSpeed();
         let stallProtectionMax = Simplane.getStallProtectionMaxSpeed();
         let stallSpeed1G = this.getStallSpeed1G();
-        let stallSpeed = stallSpeed1G * Math.sqrt(gLoad);
+        let stallSpeed = stallSpeed1G * Math.sqrt(Number.isFinite(gLoad) ? Math.max(0, gLoad) : 1);
         let stallProtectionMin = Math.round(stallSpeed1G * Math.sqrt(1.3));
 
         /* Provides Low Airspeed Warning for PFD and EICAS */
@@ -1327,6 +1330,11 @@ class Jet_PFD_AirspeedIndicator extends HTMLElement {
             }
             let vRef25 = Math.round(SimVar.GetSimVarValue("L:B777_VREF25", "knots"));
             let vRef30 = Math.round(SimVar.GetSimVarValue("L:B777_VREF30", "knots"));
+            const reference = markerHandleIndex === 5 ? vRef25 : vRef30;
+            if (!Number.isFinite(reference) || reference <= 0) {
+                _marker.svg.setAttribute("visibility", "hidden");
+                return;
+            }
             let flapMarkerSpeed = 0;
             switch (markerHandleIndex) {
                 case 0:
