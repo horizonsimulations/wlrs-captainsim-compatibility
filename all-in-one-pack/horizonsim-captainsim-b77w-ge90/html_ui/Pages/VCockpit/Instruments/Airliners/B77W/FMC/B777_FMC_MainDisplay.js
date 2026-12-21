@@ -213,7 +213,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             this.units = false;
             this.useLbs = true;
         }
-        this.updateVREF30();
+        this.updateReferenceSpeeds();
         this.onInit = () => {
             B777_FMC_InitRefIndexPage.ShowPage1(this);
         };
@@ -291,9 +291,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         this.updateUnits();
         this.updateAltitudeAlerting();      //check this later
         if (this.timer == 100) {
-            this.updateVREF20();
-            this.updateVREF25();
-            this.updateVREF30();
+            this.updateReferenceSpeeds();
             this.timer = 0;
         }
         this.saltyModules.update(_deltaTime);
@@ -878,67 +876,39 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         }
     }
 
+    updateReferenceSpeeds() {
+        const tonnes = SimVar.GetSimVarValue("TOTAL WEIGHT", "kg") / 1000;
+        this.updateVREF20(tonnes);
+        this.updateVREF25(tonnes);
+        this.updateVREF30(tonnes);
+    }
+
+    // LATAM PI.10.20, 777-300ER. Remove the approach additive before interpolation.
+    // The heavy anchors support maneuver calculations and do not change landing limits.
+    publishVref(flaps, tonnes, speeds) {
+        if (!Number.isFinite(tonnes) || tonnes < 160 || tonnes > 360) return;
+        const position = (tonnes - 160) / 50;
+        const left = Math.min(Math.floor(position), speeds.length - 2);
+        const speed = speeds[left] + (position - left) * (speeds[left + 1] - speeds[left]);
+        SimVar.SetSimVarValue("L:B777_VREF" + flaps, "knots", Math.round(speed));
+    }
+
     /* Calculates VREF for Flap 20 using Polynomial regression derived from FCOM data */
-    updateVREF20() {
-        let coefficients = [
-             1.27467412e+003,
-            -1.48679250e-002,
-             7.77152741e-008,
-            -2.13022320e-013,
-             3.27098978e-019,
-            -2.66881670e-025,
-             9.03129097e-032
-         ];
-         let vRef20 = 0;
-         let grossWeight = SimVar.GetSimVarValue("TOTAL WEIGHT", "pounds");
-         let i;
-         for (i = 0; i < coefficients.length; i++) {
-             let a = coefficients[i] * (Math.pow(grossWeight, i) );
-             vRef20 += a;
-         }
-         SimVar.SetSimVarValue("L:B777_VREF20", "knots", Math.round(vRef20));
+    // Bounded interpolation replaces the original polynomial across the full weight range.
+    updateVREF20(tonnes = SimVar.GetSimVarValue("TOTAL WEIGHT", "kg") / 1000) {
+        this.publishVref(20, tonnes, [134, 154, 171, 186, 198]);
     }
 
     /* Calculates VREF for Flap 25 using Polynomial regression derived from FCOM data */
-    updateVREF25() {
-        let coefficients = [
-             2.42879385e+003,
-            -3.12714792e-002,
-             1.72602879e-007,
-            -4.99760898e-013,
-             8.04523841e-019,
-            -6.82537521e-025,
-             2.38318972e-031
-         ];
-         let vRef25 = 0;
-         let grossWeight = SimVar.GetSimVarValue("TOTAL WEIGHT", "pounds");
-         let i;
-         for (i = 0; i < coefficients.length; i++) {
-             let a = coefficients[i] * (Math.pow(grossWeight, i) );
-             vRef25 += a;
-         }
-         SimVar.SetSimVarValue("L:B777_VREF25", "knots", Math.round(vRef25));
+    // Bounded interpolation replaces the original polynomial across the full weight range.
+    updateVREF25(tonnes = SimVar.GetSimVarValue("TOTAL WEIGHT", "kg") / 1000) {
+        this.publishVref(25, tonnes, [125, 144, 160, 174, 185]);
     }
 
     /* Calculates VREF for Flap 30 using Polynomial regression derived from FCOM data */
-    updateVREF30() {
-        let coefficients = [
-            -2.18867397e+003,
-             3.09950056e-002,
-            -1.72830218e-007,
-             5.07867339e-013,
-            -8.25378914e-019,
-             7.03713774e-025,
-            -2.46108765e-031
-        ];
-        let vRef30 = 0;
-        let grossWeight = SimVar.GetSimVarValue("TOTAL WEIGHT", "pounds");
-        let i;
-        for (i = 0; i < coefficients.length; i++) {
-            let a = coefficients[i] * (Math.pow(grossWeight, i) );
-            vRef30 += a;
-        }
-        SimVar.SetSimVarValue("L:B777_VREF30", "knots", Math.round(vRef30));
+    // Bounded interpolation replaces the original polynomial across the full weight range.
+    updateVREF30(tonnes = SimVar.GetSimVarValue("TOTAL WEIGHT", "kg") / 1000) {
+        this.publishVref(30, tonnes, [121, 137, 152, 168, 184]);
     }
     setSelectedApproachFlapSpeed(s) {
         let flap = NaN;

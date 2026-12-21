@@ -16,21 +16,21 @@ class FMCApproachPage {
             flaps25Cell = "25°";
             flaps30Cell = "30°";
             let flaps20Speed = Math.round(SimVar.GetSimVarValue("L:B777_VREF20", "knots"));
-            if (isFinite(flaps20Speed)) {
+            if (Number.isFinite(flaps20Speed) && flaps20Speed > 0) {
                 flaps20VRefCell = flaps20Speed.toFixed(0) + "KT";
                 fmc.onRightInput[0] = () => {
                     fmc.inOut = "20/" + flaps20Speed.toFixed(0);
                 };
             }
             let flaps25Speed = Math.round(SimVar.GetSimVarValue("L:B777_VREF25", "knots"));
-            if (isFinite(flaps25Speed)) {
+            if (Number.isFinite(flaps25Speed) && flaps25Speed > 0) {
                 flaps25VRefCell = flaps25Speed.toFixed(0) + "KT";
                 fmc.onRightInput[1] = () => {
                     fmc.inOut = "25/" + flaps25Speed.toFixed(0);
                 };
             }
             let flaps30Speed = Math.round(SimVar.GetSimVarValue("L:B777_VREF30", "knots"));
-            if (isFinite(flaps30Speed)) {
+            if (Number.isFinite(flaps30Speed) && flaps30Speed > 0) {
                 flaps30VRefCell = flaps30Speed.toFixed(0) + "KT";
                 fmc.onRightInput[2] = () => {
                     fmc.inOut = "30/" + flaps30Speed.toFixed(0);
