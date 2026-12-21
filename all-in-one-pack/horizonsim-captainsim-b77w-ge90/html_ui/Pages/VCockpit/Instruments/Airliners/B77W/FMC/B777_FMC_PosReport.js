@@ -1,4 +1,8 @@
 class FMC_PosReport {
+    static formatAltitude(feet, transitionAltitude) {
+        if (!Number.isFinite(feet)) return "-----";
+        return feet > transitionAltitude ? "FL" + Math.round(feet / 100).toString().padStart(3, "0") : feet.toFixed(0);
+    }
     static ShowPage(fmc, store = {sendCompany: "<SEND", sendAtc: "SEND>"}) {
         fmc.activeSystem = "FMC";
         fmc.clearDisplay();
@@ -14,8 +18,8 @@ class FMC_PosReport {
         if (fmc.flightPlanManager.getWaypoint(fmc.flightPlanManager.getActiveWaypointIndex() - 1, undefined, true)) {
             posCell = fmc.flightPlanManager.getWaypoint(fmc.flightPlanManager.getActiveWaypointIndex() - 1, undefined, true).ident;
             ataCell = getUTC("ata");
-            var currAlt = SimVar.GetSimVarValue("PLANE ALTITUDE", "feet").toFixed(0);
-            altCell = currAlt > fmc.transitionAltitude ? "FL" + currAlt > 100 : currAlt;
+            const currAlt = SimVar.GetSimVarValue("PLANE ALTITUDE", "feet");
+            altCell = FMC_PosReport.formatAltitude(currAlt, fmc.transitionAltitude);
         }
         if (fmc.flightPlanManager.getWaypoint(fmc.flightPlanManager.getActiveWaypointIndex(), undefined, true)) {
             estCell = fmc.flightPlanManager.getWaypoint(fmc.flightPlanManager.getActiveWaypointIndex(), undefined, true).ident;

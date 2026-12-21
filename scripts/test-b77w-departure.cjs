@@ -223,6 +223,7 @@ function createHarness() {
         FMC_DIR + 'B777_FMC_MainDisplay.js',
         FMC_DIR + 'B777_FMC_TakeOffPage.js',
         FMC_DIR + 'B777_FMC_RoutePage.js',
+        FMC_DIR + 'B777_FMC_PosReport.js',
         EICAS_DIR + 'Boeing777_Common.js',
         'B77W_HorizonSim/HorizonSimConnection.js'
     ]) {
@@ -234,6 +235,7 @@ function createHarness() {
         Selector: B777RSNavModeSelector,
         TakeOffPage: FMCTakeOffPage,
         RoutePage: FMCRoutePage,
+        Position: FMC_PosReport,
         ThrustModeDisplay: Boeing.ThrustModeDisplay,
         V: VerticalNavModeState,
         L: LateralNavModeState,
@@ -979,6 +981,9 @@ function runEdgeCases() {
 (async () => {
     const perf = createHarness();
     const f = perf.fmc;
+    assert.equal(perf.exp.Position.formatAltitude(35000, 18000), 'FL350');
+    assert.equal(perf.exp.Position.formatAltitude(6000, 5000), 'FL060');
+    assert.equal(perf.exp.Position.formatAltitude(4200, 5000), '4200');
     perf.plan.originAirfield = perf.makeAirport('HIGH', 5000);
     perf.plan.procedureDetails.originRunwayIndex = 0;
     const rejected = !f.setThrustTakeOffTemp('55');

@@ -510,7 +510,7 @@ class FMCMainDisplay extends BaseAirliners {
                                     this.tmpOrigin = airportFrom.ident;
                                     this.flightPlanManager.setDestination(airportTo.icao, () => {
                                         this.recalculateTHRRedAccTransAlt();
-                                        this.tmpOrigin = airportTo.ident;
+                                        this.tmpDestination = airportTo.ident;
                                         this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_TAKEOFF;
                                         callback(true);
                                     });
@@ -1039,7 +1039,7 @@ class FMCMainDisplay extends BaseAirliners {
         let v = parseInt(s);
         if (isFinite(v) && v > 0) {
             this.transitionAltitude = v;
-            SimVar.SetSimVarValue("L:AIRLINER_TRANS_ALT", "Number", this.v2Speed);
+            SimVar.SetSimVarValue("L:AIRLINER_TRANS_ALT", "Number", this.transitionAltitude);
             return true;
         }
         this.showErrorMessage(this.defaultInputErrorMessage);
