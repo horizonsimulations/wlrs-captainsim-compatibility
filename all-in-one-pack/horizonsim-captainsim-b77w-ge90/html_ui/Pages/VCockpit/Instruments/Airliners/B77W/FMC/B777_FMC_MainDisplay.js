@@ -577,7 +577,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
     }
     hasTakeoffInputs() {
         const weight = this.getWeight(true);
-        return [5, 15, 20].includes(this.getTakeOffFlap()) &&
+        return !!this.flightPlanManager.getOrigin() && [5, 15, 20].includes(this.getTakeOffFlap()) &&
             Number.isFinite(weight) && weight > 0 &&
             Number.isFinite(SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius"));
     }
@@ -623,7 +623,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         return true;
     }
     updateVSpeeds() {
-        if (Simplane.getIsGrounded() && !this.wasTurnedOff()) this.publishTakeoffSpeeds();
+        if (Simplane.getIsGrounded() && this.flightPlanManager.getCurrentFlightPlanIndex() === 0 &&
+            !this.wasTurnedOff()) this.publishTakeoffSpeeds();
     }
     _computeV1Speed() {
         return this.publishTakeoffSpeeds(0);
@@ -1006,6 +1007,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
     }
     setThrustTakeOffMode(m) {
         if (m >= 0 && m <= 2) {
+            if (m !== this._thrustTakeOffMode && Simplane.getIsGrounded()) this.clearVSpeeds();
             this._thrustTakeOffMode = m;
             SimVar.SetSimVarValue("L:AIRLINER_THRUST_TAKEOFF_MODE", "number", this._thrustTakeOffMode);
         }
@@ -1027,6 +1029,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         if (isFinite(v)) {
             let oat = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
             if (v >= oat && v < 80 && Number.isFinite(this.getThrustTakeOffLimit(v))) {
+                if (Math.abs(v - this._thrustTakeOffTemp) > 1 && Simplane.getIsGrounded()) this.clearVSpeeds();
                 this._thrustTakeOffTemp = v;
                 return true;
             }
@@ -1037,9 +1040,13 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         return false;
     }
     getThrustTakeOffLimit(temperature = this.getThrustTakeOffTemp()) {
-        let airport = this.flightPlanManager.getOrigin();
+        const active = this.flightPlanManager.getFlightPlan(0);
+        const airport = active && active.originAirfield;
         if (airport) {
-            const altitude = airport.infos && airport.infos.coordinates && airport.infos.coordinates.alt;
+            const coordinateAltitude = airport.infos && airport.infos.coordinates && airport.infos.coordinates.alt;
+            const runway = this.runwayElevationFeet(active, true);
+            const altitude = Number.isFinite(coordinateAltitude) && (coordinateAltitude !== 0 || runway === -1)
+                ? coordinateAltitude : runway === -1 ? NaN : runway;
             if (!Number.isFinite(altitude) || !Number.isFinite(temperature)) return NaN;
             let n1 = this.getTakeOffThrustN1(temperature, altitude) - this.getThrustTakeOffMode() * 10;
             return n1;

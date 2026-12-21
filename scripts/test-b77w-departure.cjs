@@ -1022,6 +1022,15 @@ function runEdgeCases() {
     assert.equal(f.trySetV2Speed('155'), true);
     f.publishTakeoffSpeeds();
     assert.deepEqual([f.v1Speed, f.vRSpeed, f.v2Speed], [145, 150, 155]);
+    perf.sim.ground = true;
+    f.setThrustTakeOffMode(1);
+    assert.equal(f.v2Speed, undefined);
+    f.trySetV2Speed('155');
+    f.setThrustTakeOffMode(1);
+    assert.equal(f.v2Speed, 155);
+    perf.vars['AMBIENT TEMPERATURE'] = 15;
+    assert.equal(f.setThrustTakeOffTemp('35'), true);
+    assert.equal(f.v2Speed, undefined);
     const step = createHarness();
     step.fmc.currentFlightPhase = 4;
     step.vars['L:AIRLINER_FLIGHT_PHASE'] = 4;

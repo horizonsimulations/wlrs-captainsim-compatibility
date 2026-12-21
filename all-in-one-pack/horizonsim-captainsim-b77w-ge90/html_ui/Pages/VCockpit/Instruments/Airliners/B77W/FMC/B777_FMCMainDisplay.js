@@ -908,12 +908,24 @@ class FMCMainDisplay extends BaseAirliners {
     }
     insertTemporaryFlightPlan(callback = EmptyCallback.Void) {
         if (this.flightPlanManager.getCurrentFlightPlanIndex() === 1) {
+            const runwayKey = plan => {
+                if (!plan || !plan.procedureDetails) return "";
+                const details = plan.procedureDetails;
+                const info = plan.originAirfield && plan.originAirfield.infos;
+                if (!info) return "";
+                const departure = info.departures && info.departures[details.departureIndex];
+                const transition = departure && departure.runwayTransitions && departure.runwayTransitions[details.departureRunwayIndex];
+                const runway = info.oneWayRunways && info.oneWayRunways[details.originRunwayIndex];
+                return String((transition && transition.name) || (runway && runway.designation) || "").replace(/^RW/, "");
+            };
+            const previousRunway = runwayKey(this.flightPlanManager.getFlightPlan(0));
             this.flightPlanManager.copyCurrentFlightPlanInto(0, () => {
                 this.flightPlanManager.setCurrentFlightPlanIndex(0, false, () => {
                     SimVar.SetSimVarValue("L:FMC_FLIGHT_PLAN_IS_TEMPORARY", "number", 0);
                     SimVar.SetSimVarValue("L:MAP_SHOW_TEMPORARY_FLIGHT_PLAN", "number", 0);
                     const newDeparture = this.commitGroundDeparture();
                     if (!newDeparture && Simplane.getIsGrounded() && this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_TAKEOFF) {
+                        if (previousRunway !== runwayKey(this.flightPlanManager.getFlightPlan(0))) this.clearVSpeeds();
                         this.recalculateTHRRedAccTransAlt();
                     } else if (!newDeparture) {
                         this.updateArrivalReference();
@@ -1052,6 +1064,10 @@ class FMCMainDisplay extends BaseAirliners {
         return this.setDepartureHeight(s, false);
     }
     setDepartureHeight(input, acceleration) {
+        if (this._pendingDeparture) {
+            this.showErrorMessage("EXECUTE ROUTE");
+            return false;
+        }
         const field = this.departureElevationFeet();
         if (!Number.isFinite(field)) {
             this.showErrorMessage("CHECK ORIGIN");
