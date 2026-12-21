@@ -2297,6 +2297,8 @@
           </UseTemplate>
 
           <UseTemplate Name="ASOBO_BOEING_Switch_VOR_ADF_Template">
+            <POS_VOR>2</POS_VOR>
+            <POS_ADF>0</POS_ADF>
             <NODE_ID>switch_afds_vor_adf_L_L</NODE_ID>
             <ANIM_NAME>afds_switch_vor_adf_L_L</ANIM_NAME>
             <ID>1</ID>
@@ -2305,6 +2307,8 @@
           </UseTemplate>
 
           <UseTemplate Name="ASOBO_BOEING_Switch_VOR_ADF_Template">
+            <POS_VOR>2</POS_VOR>
+            <POS_ADF>0</POS_ADF>
             <NODE_ID>switch_afds_vor_adf_L_R</NODE_ID>
             <ANIM_NAME>afds_switch_vor_adf_L_R</ANIM_NAME>
             <ID>2</ID>
@@ -2408,6 +2412,8 @@
           </UseTemplate>
 
           <UseTemplate Name="ASOBO_BOEING_Switch_VOR_ADF_Template">
+            <POS_VOR>2</POS_VOR>
+            <POS_ADF>0</POS_ADF>
             <NODE_ID>switch_afds_vor_adf_R_L</NODE_ID>
             <ANIM_NAME>afds_switch_vor_adf_R_L</ANIM_NAME>
             <ID>1</ID>
@@ -2416,6 +2422,8 @@
           </UseTemplate>
 
           <UseTemplate Name="ASOBO_BOEING_Switch_VOR_ADF_Template">
+            <POS_VOR>2</POS_VOR>
+            <POS_ADF>0</POS_ADF>
             <NODE_ID>switch_afds_vor_adf_R_R_NCL1</NODE_ID>
             <ANIM_NAME>afds_switch_vor_adf_R_R</ANIM_NAME>
             <ID>2</ID>
@@ -2633,6 +2641,7 @@
 				</UseTemplate>-->
 
         <UseTemplate Name="RobSim_AUTOPILOT_Push_FlightDirector_Template">
+          <FD_TOGGLE_CONDITION>(A:CIRCUIT ON:21, Bool)</FD_TOGGLE_CONDITION>
           <NODE_ID>switch_autopilot_fd_l</NODE_ID>
           <ANIM_NAME>autopilot_switch_fd_l</ANIM_NAME>
           <TOGGLEABLE/>
@@ -2642,6 +2651,7 @@
         </UseTemplate>
 
         <UseTemplate Name="RobSim_AUTOPILOT_Push_FlightDirector_Template">
+          <FD_TOGGLE_CONDITION>(A:CIRCUIT ON:21, Bool)</FD_TOGGLE_CONDITION>
           <NODE_ID>switch_autopilot_fd_r</NODE_ID>
           <ANIM_NAME>autopilot_switch_fd_r</ANIM_NAME>
           <TOGGLEABLE/>

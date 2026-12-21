@@ -736,7 +736,8 @@ console.log('PASS linked FD switches, animations, PFD/FMA, indexed inputs and sh
     const yokeDiscExpr = extractTagBody(yokeDiscTpl, 'SET_STATE_EXTERNAL');
 
     // Verify XML AP engage inhibits and yoke disconnect command.
-    for (const [disengaged, grounded, flaps, allowed] of [
+    for (const [disengaged, grounded, flaps, allowed, power = 1] of [
+        [0, 1, 0, false, 0],
         [1, 0, 0, false],
         [0, 1, 1, false],
         [0, 1, 0, true],
@@ -744,6 +745,7 @@ console.log('PASS linked FD switches, animations, PFD/FMA, indexed inputs and sh
     ]) {
         const sent = [];
         evalRpn(apEngageExpr, k => ({
+            'CIRCUIT ON:13': power,
             'AUTOPILOT DISENGAGED': disengaged,
             'SIM ON GROUND': grounded,
             'FLAPS HANDLE INDEX': flaps
