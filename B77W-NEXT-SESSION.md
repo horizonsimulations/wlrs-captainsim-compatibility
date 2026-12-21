@@ -1,6 +1,14 @@
-# B77W v0.9 pilot checklist
+# B77W v0.9.1 pilot checklist
 
-Community build `bcf4732` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `92c5a32` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+## Cycle 05A priority flight
+
+1. **KDEN to KSFO** — Start cold and dark. Check gate power, then load SimBrief. Confirm MOD, try ERASE and reload. EXEC the route before setting performance. Verify the origin, runway and weight.
+2. **TAKEOFF REF** — Set flaps and speeds. A blank calculated V1 with CHECK TAKEOFF DATA can indicate a calculated V1 above VR. Use independently sourced simulator performance data for manual entries. Do not treat the built-in tables as validated. Recheck speeds after changes to flap, runway, rating or assumed temperature.
+3. **Departure** — Enter 1,500 ft reduction and 3,000 ft acceleration. Verify the heights survive a destination-only edit. Watch HOLD at 80 kt and speed selection above 900 fpm. With VNAV engaged, compare EICAS TO to CLB change with field elevation plus 1,500 ft. Record the MCP, FMA and N1 near the threshold.
+4. **KSFO to KLAX without restarting MSFS** — After landing and parking, load the next route. Check that ERASE preserves the prior active plan and EXEC clears approach state and old speeds. Verify fuel and payload before loading the next leg. Set fresh performance and check the second TO/GA. Finish with shutdown.
+5. **Separate checks** — Compare a non-VNAV departure, manual speed or Mach selection, and delayed thrust indications. Record any disagreement between the selected mode, the displayed limit and actual engine behavior.
 
 Start with the electrical checks at the gate. Use a separate simulator flight for failure cases. Record the first unexpected indication, switch positions, source voltages if available, and whether it repeats after a power cycle.
 

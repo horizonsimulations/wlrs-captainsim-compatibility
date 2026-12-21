@@ -1,16 +1,39 @@
 # B77W development plan
 
-**Version 0.9 · Reworked-AP-Logic · installed aircraft `bcf4732`**
+**Version 0.9.1 · Reworked-AP-Logic · installed aircraft `92c5a32`**
 
-Cycle 04 is installed. All 366 Community files verified. Await the [pilot flight](B77W-NEXT-SESSION.md) before promotion. Keep the pre-AP backup `codex/b77w-pre-ap-backup` at `d5a36a8` unchanged.
+Cycle 05A is installed. All 366 Community files verified. Await the [pilot flight](B77W-NEXT-SESSION.md) before promotion. Keep the pre-AP backup `codex/b77w-pre-ap-backup` at `d5a36a8` unchanged.
 
 ## Team and review workflow
 
-The pilot distributes prompts and returns all reviews. Codex directs the work, owns shared logic, and integrates only after all assigned reviews arrive. Claude owns assigned cockpit display work. AntiGravity owns independent offline tests. Copilot in VS Code traces dependencies and references read-only. No active contributor assignments remain for Cycle 04.
+The pilot distributes prompts in chat and returns all reviews. Codex directs the work and owns shared logic. Claude reviews aircraft behavior and displays. AntiGravity owns independent offline tests. Copilot in VS Code traces dependencies read-only.
 
 Use [the research index](docs/b777-research-index.md) and [electrical signal notes](docs/b777-simvars.md). Local-only contributor reports are archived in `docs/local-handoffs/`. Superseded plans and original pilot reports remain in Git at `ea07a37`.
 
-## Electrical integration and rollback
+## Cycle 05 — FMC reliability from departure through turnaround
+
+**Cycle 05A installed. Pilot validation pending.** Codex handled PERF-01 while Claude was on standby. The pilot returned AntiGravity TEST-05 and Copilot REF-04. The shared review baseline was `c4f7ae9`. The verified v0.9 backup is in MSFS LocalCache under `B77W-Backups/Cycle05A-20261220-213924/bcf4732`.
+
+| Commit | Scope |
+| --- | --- |
+| a648534 | TEST-05A departure tests and 432-case speed sweep |
+| 460f134 | FMC-11 finite thrust limits and late V2 recovery |
+| 2d7065e | FMC-12 missing departure inputs |
+| 84803f2 | FMC-13 takeoff speed ordering and manual selection |
+| 389d3af | FMC-14 managed thrust reduction and EICAS threshold |
+| 8bf564f | FMC-15 departure heights and TAKEOFF REF redraw |
+| f319fe2 | FMC-16 new ground departure and SimBrief MOD/EXEC |
+| 276baba | FMC-17 step climb and VNAV page flags |
+| 610b017 | FMC-18 position reports, transition altitude and destination |
+| 8a376f9 | FMC-19 invalidate obsolete ground speeds and protect active data |
+| accc457 | FMC-20 active-plan compatibility |
+| 92c5a32 | PKG-04 aircraft v0.9.1 |
+
+**Offline results** — 47 departure controls passed, three live observations remain, 25 guidance and nine electrical checks passed. Package tests and Community verification passed. The performance sweep returned 314 complete sets and withheld V1 in 118 combinations where the inherited curve exceeded VR. These checks establish ordering only. The speed and thrust tables remain uncalibrated.
+
+**Cycle 05B after pilot feedback** — Check non-VNAV thrust reduction, selected speed and Mach behavior through the 900 fpm helper and delayed altitude feedback. Review performance data, derate restoration, assumed temperature, the departure reference at 100 kt and the relationship between N1 and throttle position. Preserve linked FD, 80 kt HOLD, native FLCH recovery and external controls.
+
+## Cycle 04 electrical integration and rollback
 
 | Commit | Change |
 | --- | --- |
@@ -35,11 +58,12 @@ The previous complete v0.9 build `3126575` is verified in MSFS LocalCache under 
 ## Offline commands
 
 ```sh
+node scripts/test-b77w-departure.cjs --strict
 node scripts/test-b77w-guidance.cjs --strict
 node scripts/test-b77w-turnaround.cjs --strict
 node scripts/test-b77w-package.cjs
 node scripts/verify-b77w-package.cjs
-node scripts/verify-b77w-package.cjs --installed "<installed B77W folder>" --revision bcf4732
+node scripts/verify-b77w-package.cjs --installed "<installed B77W folder>" --revision 92c5a32
 ```
 
 ## Where to look
