@@ -1025,7 +1025,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             let n1 = this.getTakeOffThrustN1(temperature, altitude) - this.getThrustTakeOffMode() * 10;
             return n1;
         } else {
-            return 99;
+            return 100;
         }
     }
     getThrustClimbLimit() {
@@ -1051,6 +1051,9 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         if (SimVar.GetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number") === 1) {
             SimVar.SetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number", 0);
             this.updateAutopilotCooldown = -1;
+        }
+        if (this._navModeSelector && this._navModeSelector._togaAdvance) {
+            this._navModeSelector.checkTogaAdvance(now);
         }
         // The cockpit and hardware both change native TO/GA. React to that edge
         // without sending another toggle or increasing the steady guidance update rate.

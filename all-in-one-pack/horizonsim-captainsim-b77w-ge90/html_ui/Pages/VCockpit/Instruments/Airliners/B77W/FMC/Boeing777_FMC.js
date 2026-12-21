@@ -246,9 +246,7 @@ class Boeing_FMC extends FMCMainDisplay {
             this.onExec();
         }
         else if (_event.indexOf("THROTTLE_TO_GA") != -1) {
-            if (!Simplane.getIsGrounded() && !SimVar.GetSimVarValue("AUTOTHROTTLE ACTIVE", "bool")) {
-                this._navModeSelector.handleTogaChanged(true);
-            }
+            if (this._navModeSelector) this._navModeSelector.handleTogaChanged(true);
         }
     }
     removeNextAltitudeConstraint(altitude, mcpAlt, climb) {
