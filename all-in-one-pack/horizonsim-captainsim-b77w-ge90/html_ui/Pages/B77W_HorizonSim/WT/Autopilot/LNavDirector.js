@@ -415,9 +415,11 @@ class LNavDirector {
 	 */
 	tryActivateIfArmed(legStart, legEnd, planeState, navSensitivity) {
 		const armedState = this.navModeSelector.currentLateralArmedState;
-		const agl = Simplane.getAltitudeAboveGround();
+		const eligible = armedState === LateralNavModeState.LNAV
+			? SimVar.GetSimVarValue("RADIO HEIGHT", "feet") >= 50
+			: Simplane.getAltitudeAboveGround() > 50;
 		if ((armedState === LateralNavModeState.LNAV || (armedState === LateralNavModeState.APPR && this.navModeSelector.approachMode === WT_ApproachType.RNAV))
-			&& !planeState.onGround && agl > 50) {
+			&& !planeState.onGround && eligible) {
 			const xtk = AutopilotMath.crossTrack(legStart, legEnd, planeState.position);
 			let activationXtk = 1.9;
 

@@ -102,6 +102,11 @@ class Boeing_FMC extends FMCMainDisplay {
             this._takeOffFlap = flapAngles[flapIndex];
         }
     }
+    vnavDepartureHeight() {
+        if (!Number.isFinite(this._takeoffBaro)) return Simplane.getAltitudeAboveGround();
+        const height = Simplane.getAltitude() - this._takeoffBaro;
+        return Number.isFinite(height) ? height : Simplane.getAltitudeAboveGround();
+    }
     groundNavReady(vertical) {
         if (!Simplane.getIsGrounded()) return true;
         // Only the executed route may supply takeoff guidance. MOD is plan 1.
@@ -159,7 +164,7 @@ class Boeing_FMC extends FMCMainDisplay {
             }
         }
         else if (_event.indexOf("AP_VNAV") != -1) {
-            const altitude = Simplane.getAltitudeAboveGround();
+            const altitude = this.vnavDepartureHeight();
             if (this._pendingVNAVActivation) {
                 this.cancelPendingVNAV();
             }

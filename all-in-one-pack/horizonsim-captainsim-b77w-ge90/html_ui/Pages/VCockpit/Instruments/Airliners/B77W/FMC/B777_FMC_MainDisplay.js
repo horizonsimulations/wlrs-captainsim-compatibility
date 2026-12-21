@@ -1148,8 +1148,19 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     console.error(error);
                 }
             }*/
+            // FCOM 4.20.12. Terrain changes after liftoff must not move the VNAV gate.
+            if (Simplane.getIsGrounded()) {
+                const ias = Simplane.getIndicatedSpeed();
+                if (ias < 80) this._takeoffBaro = undefined;
+                if (this._pendingVNAVActivation && !this.groundNavReady(true)) this.cancelPendingVNAV();
+                if (this._navModeSelector.currentLateralArmedState === LateralNavModeState.LNAV &&
+                    !this.groundNavReady(false)) this._navModeSelector.cancelLnavForHeading();
+                if (ias >= 100 && !Number.isFinite(this._takeoffBaro)) {
+                    this._takeoffBaro = Simplane.getAltitude();
+                }
+            }
             if (this._pendingVNAVActivation) {
-                const altitude = Simplane.getAltitudeAboveGround();
+                const altitude = this.vnavDepartureHeight();
                 if (this.pendingVNAVBlocked() || !SimVar.GetSimVarValue("L:AP_VNAV_ARMED", "number")) {
                     this.cancelPendingVNAV();
                 }
@@ -1158,6 +1169,10 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
                     this._navModeSelector.onNavChangedEvent('VNAV_PRESSED');
                 }
+            }
+            if (!Simplane.getIsGrounded() && Number.isFinite(this._takeoffBaro) &&
+                (this.vnavDepartureHeight() >= 400 || this.currentFlightPhase > FlightPhase.FLIGHT_PHASE_CLIMB)) {
+                this._takeoffBaro = undefined;
             }
             //IDLE at 25' RA if AT still engaged.
             const landingPhase = SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number");

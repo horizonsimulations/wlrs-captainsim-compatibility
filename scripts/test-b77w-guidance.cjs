@@ -14,7 +14,7 @@ const context = vm.createContext({
     ThrottleMode: { TOGA: 5, HOLD: 1, CLIMB: 4 },
     WTDataStore: { get: (_, fallback) => fallback }
 });
-for (const file of [wt + 'WT_VnavAutopilot.js', wt + 'B777RSNavModeSelector.js',
+for (const file of [wt + 'WT_VnavAutopilot.js', wt + 'B777RSNavModeSelector.js', wt + 'LNavDirector.js',
     fmc + 'Boeing777_FMC.js', fmc + 'B777_FMC_MainDisplay.js']) {
     vm.runInContext(fs.readFileSync(path.join(pages, file), 'utf8'), context, { filename: file });
 }
@@ -72,6 +72,37 @@ function setup() {
     display.onEvent('AP_VNAV');
     assert.equal(sim.error, 'PERF/VNAV UNAVAILABLE');
     assert(!display.getIsVNAVArmed());
+}
+{
+    const { vars, sim, tick, display, selector } = setup();
+    const nav = vm.runInContext('Object.create(LNavDirector.prototype)', context);
+    context.AutopilotMath = { crossTrack: () => 0 };
+    let events = 0;
+    nav.navModeSelector = { currentLateralArmedState: vm.runInContext('LateralNavModeState.LNAV', context),
+        queueEvent() { events++; } };
+    sim.agl = 900;
+    vars['RADIO HEIGHT'] = 49;
+    nav.tryActivateIfArmed(null, null, { onGround: false });
+    assert.equal(events, 0);
+    vars['RADIO HEIGHT'] = 50;
+    nav.tryActivateIfArmed(null, null, { onGround: false });
+    assert.equal(events, 1);
+    sim.agl = 0;
+    sim.ias = 100;
+    let indicated = 5400;
+    context.Simplane.getAltitude = () => indicated;
+    tick(1);
+    display.onEvent('AP_VNAV');
+    sim.ground = false;
+    indicated = 5799;
+    sim.agl = 510;
+    tick(501);
+    assert(display.getIsVNAVArmed());
+    indicated = 5800;
+    sim.agl = 300;
+    tick(501);
+    assert.equal(selector.currentVerticalActiveState, V.FLC);
+    delete context.AutopilotMath;
 }
 const flc = 'K:FLIGHT_LEVEL_CHANGE_ON';
 for (const vs of [0, 900, 901, 3200]) {
