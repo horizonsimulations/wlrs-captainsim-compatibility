@@ -238,11 +238,11 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             }
             else if (Simplane.getCurrentFlightPhase() === FlightPhase.FLIGHT_PHASE_CRUISE) {
                 B777_FMC_VNAVPage.ShowPage2(this);
-                this.flightPhaseHasChangedToCruise === false;
+                this.flightPhaseHasChangedToCruise = false;
             }
             else {
                 B777_FMC_VNAVPage.ShowPage3(this);
-                this.flightPhaseHasChangedToDescent === false;
+                this.flightPhaseHasChangedToDescent = false;
             }
         };
         this.onProg = () => {

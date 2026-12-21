@@ -1823,7 +1823,7 @@ class FMCMainDisplay extends BaseAirliners {
                 let enterClimbPhase = false;
                 let alt = Simplane.getAltitude();
                 let accelAlt = SimVar.GetSimVarValue("L:AIRLINER_ACC_ALT", "number");
-                if (alt > accelAlt) {
+                if (!Simplane.getIsGrounded() && Number.isFinite(accelAlt) && alt > accelAlt) {
                     this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_CLIMB;
                     this.togaSpeedSet = false;
                     enterClimbPhase = true;
@@ -1851,6 +1851,9 @@ class FMCMainDisplay extends BaseAirliners {
                 let altitude = SimVar.GetSimVarValue("INDICATED ALTITUDE", "feet");
                 let cruiseFlightLevel = this.cruiseFlightLevel * 100;
                 if (isFinite(cruiseFlightLevel)) {
+                    if (this._isStepClimbing && altitude >= cruiseFlightLevel - 100) {
+                        this._isStepClimbing = false;
+                    }
                     if (altitude < 0.90 * cruiseFlightLevel && !this._isStepClimbing) {
                         this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_DESCENT;
                         this.flightPhaseHasChangedToDescent = true;
@@ -1867,7 +1870,7 @@ class FMCMainDisplay extends BaseAirliners {
             }
             if (this.currentFlightPhase != FlightPhase.FLIGHT_PHASE_APPROACH) {
                 let destination = this.flightPlanManager.getDestination();
-                if (destination) {
+                if (destination && destination.infos && destination.infos.coordinates) {
                     let lat = SimVar.GetSimVarValue("PLANE LATITUDE", "degree latitude");
                     let long = SimVar.GetSimVarValue("PLANE LONGITUDE", "degree longitude");
                     let planeLla = new LatLongAlt(lat, long);
@@ -1884,6 +1887,11 @@ class FMCMainDisplay extends BaseAirliners {
         }
     }
     onFlightPhaseChanged() {
+        if (this.currentFlightPhase !== FlightPhase.FLIGHT_PHASE_CRUISE) {
+            this._isStepClimbing = false;
+            this.flightPhaseHasChangedToCruise = false;
+        }
+        this.flightPhaseHasChangedToDescent = this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_DESCENT;
     }
     connectVorFrequency(_index, _freq) {
         if (_freq >= 108 && _freq <= 117.95 && RadioNav.isHz50Compliant(_freq)) {

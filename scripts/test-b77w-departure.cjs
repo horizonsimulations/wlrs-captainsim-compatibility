@@ -1017,6 +1017,24 @@ function runEdgeCases() {
     assert.equal(f.trySetV2Speed('155'), true);
     f.publishTakeoffSpeeds();
     assert.deepEqual([f.v1Speed, f.vRSpeed, f.v2Speed], [145, 150, 155]);
+    const step = createHarness();
+    step.fmc.currentFlightPhase = 4;
+    step.vars['L:AIRLINER_FLIGHT_PHASE'] = 4;
+    step.fmc.cruiseFlightLevel = 350;
+    step.fmc._isStepClimbing = true;
+    step.sim.alt = 31000;
+    step.fmc.checkUpdateFlightPhase();
+    assert.equal(step.fmc.currentFlightPhase, 4);
+    step.sim.alt = 35000;
+    step.fmc.checkUpdateFlightPhase();
+    assert.equal(step.fmc._isStepClimbing, false);
+    step.sim.alt = 31000;
+    step.fmc.checkUpdateFlightPhase();
+    assert.equal(step.fmc.currentFlightPhase, 5);
+    assert.equal(step.fmc.flightPhaseHasChangedToDescent, true);
+    step.sim.phase = 5;
+    step.fmc.onVNAV();
+    assert.equal(step.fmc.flightPhaseHasChangedToDescent, false);
     await runLifecycle();
     runEdgeCases();
 
