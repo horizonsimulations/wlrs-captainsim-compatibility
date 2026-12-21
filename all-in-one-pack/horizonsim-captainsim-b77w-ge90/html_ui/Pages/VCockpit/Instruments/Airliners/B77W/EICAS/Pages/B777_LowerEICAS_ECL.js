@@ -39,7 +39,9 @@ var B777_LowerEICAS_ECL;
             this.nonNormalButton = document.querySelector("#non-normal");
             this.maxCursorIndex = 0;
             this.eventTimeout = 0;
+            this.savedLists = [];
             this.buildChecklist();
+            this.bindChecklistControls();
             
             //BLIND THIS WITH WHAT?
             //this.addEventListener("mousedown", this.OnMouseDown.bind(this));
@@ -61,6 +63,82 @@ var B777_LowerEICAS_ECL;
             document.body.style.position = "absolute";
             this.isInitialised = true;
         }
+        bindChecklistControls() {
+            this.cursor.style.visibility = "hidden";
+            this.nextItemBox.style.pointerEvents = "none";
+            const bind = (id, action) => {
+                const target = this.querySelector("#" + id);
+                target.style.cursor = "pointer";
+                target.onmousedown = event => {
+                    if (event.button !== 0) return;
+                    action();
+                    this.update(0);
+                };
+            };
+            for (let i = 0; i < 8; i++) {
+                bind("item" + i, () => {
+                    if (!this.menuMode && this.checklistItems[i]) this.toggleItem(i);
+                });
+            }
+            normalChecklists.forEach((list, index) => {
+                bind("menu-item" + index, () => this.selectChecklist(index));
+            });
+            bind("normal-menu", () => this.showNormalMenu(!this.menuMode));
+            bind("non-normal", () => this.showNormalMenu(false));
+            bind("normal", () => {
+                if (this.nextChecklistIsPending && this.normalChecklistSequence + 1 < normalChecklists.length) {
+                    this.selectChecklist(this.normalChecklistSequence + 1);
+                } else {
+                    this.showNormalMenu(true);
+                }
+            });
+            bind("item-ovrd", () => {
+                const item = this.checklistItems.find(row => row.status === "pending");
+                if (item) item.status = "overridden";
+            });
+            bind("chkl-ovrd", () => {
+                this.checklistOverriden = true;
+                this.checklistItems.forEach(item => { item.status = "overridden"; });
+            });
+            bind("chkl-reset", () => {
+                delete this.savedLists[this.normalChecklistSequence];
+                this.buildChecklist();
+            });
+        }
+        showNormalMenu(open) {
+            this.menuMode = open;
+            this.menuOpen = open ? 0 : -1;
+            this.buildTitle();
+            this.querySelector("#items").style.display = open ? "none" : "";
+            this.nonNormalButton.style.visibility = open ? "visible" : "hidden";
+            [this.normalButton, this.itemOvrdButton, this.chklOvrdButton, this.chklResetButton].forEach(button => {
+                button.style.visibility = open ? "hidden" : "visible";
+            });
+            if (!open) {
+                this.clearMenu();
+                return;
+            }
+            this.nextItemBox.style.visibility = "hidden";
+            this.completeGroup.style.visibility = "hidden";
+            this.ovrdGroup.style.visibility = "hidden";
+            normalChecklists.forEach((list, i) => {
+                this.querySelector("#menu-item" + i).style.visibility = "visible";
+            });
+        }
+        selectChecklist(index) {
+            this.savedLists[this.normalChecklistSequence] = {
+                items: this.checklistItems, overridden: this.checklistOverriden
+            };
+            this.showNormalMenu(false);
+            this.normalChecklistSequence = index;
+            this.buildChecklist();
+            const saved = this.savedLists[index];
+            if (saved) {
+                this.checklistItems = saved.items;
+                this.checklistOverriden = saved.overridden;
+            }
+            this.update(0);
+        }
         //Event Handler for Cursor Control - 50ms timeout to limit cursor scroll rate caused by duplicate events - 2nd 100ms timer prevents update loop running before triggered H Event has been processed by sim.
         onEvent(_event) {
             super.onEvent(_event);
@@ -68,13 +146,12 @@ var B777_LowerEICAS_ECL;
                 this.eventTimeout = 0;
             }, 100);
             if (this.eventTimeout == 0) {
-                if (_event === "EICAS_CHANGE_PAGE_chkl" && this.nextChecklistIsPending === true) {
+                if (_event === "EICAS_CHANGE_PAGE_chkl" && !this.menuMode && this.nextChecklistIsPending === true) {
                     this.nextChecklistIsPending = false;
                     if (this.normalChecklistSequence < 9) {
                         SimVar.SetSimVarValue("H:B777_EICAS_2_EICAS_CHANGE_PAGE_chkl", "bool", 1);
                         setTimeout(() => {
-                            this.normalChecklistSequence ++;
-                            this.refreshChecklist();
+                            this.selectChecklist(this.normalChecklistSequence + 1);
                         }, 100);
                     }
                 }
@@ -86,8 +163,8 @@ var B777_LowerEICAS_ECL;
                     }, 300);
                 }
                 else if (_event === "mouseenter") {
-                    if (this.menuOpen == 0) {
-                        this.refreshChecklist();
+                    if (!this.menuMode) {
+                        this.update(0);
                     }
                 }
                 this.eventTimeout = 1;
@@ -98,8 +175,8 @@ var B777_LowerEICAS_ECL;
             if (this.menuMode === true) {
                 return;
             }
-            this.updateNextLineItem();
             this.updateClosedLoopItems();
+            this.updateNextLineItem();
             this.updateChecklistStatus();
             for (let i = 0; i < normalChecklists[this.normalChecklistSequence].items.length; i++) {
                 let text = document.querySelector("#item" + i + "-text");
@@ -140,7 +217,9 @@ var B777_LowerEICAS_ECL;
                     for (let j = 0; j < this.checklistItems[i].conditions.length; j++) {
                         conditionsTargetNum[i] = this.checklistItems[i].conditions.length;
                         if (normalChecklists[this.normalChecklistSequence].items[i].special != undefined) {
-                            if (Math.round(SimVar.GetSimVarValue(this.checklistItems[i].conditions[j].simvar, this.checklistItems[i].conditions[j].simvarType)) === SimVar.GetSimVarValue(this.checklistItems[i].conditions[j].specialCondition, this.checklistItems[i].conditions[j].specialSimvarType)) {
+                            const condition = this.checklistItems[i].conditions[j];
+                            const selected = SimVar.GetSimVarValue(condition.specialCondition, condition.specialSimvarType);
+                            if (selected > 0 && Math.round(SimVar.GetSimVarValue(condition.simvar, condition.simvarType)) === selected) {
                                 conditionsSatCounter[i] ++;
                             }
                         }
@@ -168,7 +247,9 @@ var B777_LowerEICAS_ECL;
                     completeItemsCounter ++;
                 }
             }
-            if (completeItemsCounter === normalChecklists[this.normalChecklistSequence].itemCount && !this.menuMode) {
+            if (completeItemsCounter === normalChecklists[this.normalChecklistSequence].items.length && !this.menuMode) {
+                this.completeGroup.style.visibility = "hidden";
+                this.ovrdGroup.style.visibility = "hidden";
                 if (this.checklistOverriden === true) {
                     this.ovrdGroup.style.visibility = "visible";
                 }
@@ -197,13 +278,12 @@ var B777_LowerEICAS_ECL;
                 }
             }
             if (this.nextItemPosition !== -1) {
-                this.nextItemBox.setAttribute("y", cursorMap[(this.nextItemPosition * 2) + 1] + 4);
+                this.nextItemBox.setAttribute("y", Number(normalChecklists[this.normalChecklistSequence].items[this.nextItemPosition - 3].y) - 25);
             }
         }
         //Refresh and redraw checklist.
         refreshChecklist() {
-            this.buildChecklist();
-            this.update();
+            this.selectChecklist(this.normalChecklistSequence);
         }
         //Clears display elements and main logic array.
         clearChecklist() {
@@ -313,7 +393,7 @@ var B777_LowerEICAS_ECL;
         
         //Toggles open loop items between pending and checked states and pushes cursor to next unchecked item.
         toggleItem(cPos) {
-            if (this.checklistItems[cPos].conditionType === "open") {
+            if (!this.checklistOverriden && this.checklistItems[cPos].conditionType === "open") {
                 if (this.checklistItems[cPos].status == "pending") {
                     this.checklistItems[cPos].status = "checked";
                     if (this.nextItemPosition !== -1) {

@@ -91,7 +91,7 @@ const normalChecklists = [
         checklistTitle: "PREFLIGHT",
         checklistType: "normal",
         pageCount: 1,
-        itemCount: 4,
+        itemCount: 6,
         normalChecklistSequence: 0,
         checklistPriority: 0,
         items: [
@@ -293,7 +293,17 @@ const normalChecklists = [
                 conditionType: "closed",
                 conditions: [
                     {
-                        simvar: "GEAR POSITION",
+                        simvar: "GEAR CENTER POSITION",
+                        simvarType: "percent",
+                        simvarTrueCondition: 0
+                    },
+                    {
+                        simvar: "GEAR LEFT POSITION",
+                        simvarType: "percent",
+                        simvarTrueCondition: 0
+                    },
+                    {
+                        simvar: "GEAR RIGHT POSITION",
                         simvarType: "percent",
                         simvarTrueCondition: 0
                     }
@@ -392,7 +402,17 @@ const normalChecklists = [
                 conditionType: "closed",
                 conditions: [
                     {
-                        simvar: "GEAR POSITION",
+                        simvar: "GEAR CENTER POSITION",
+                        simvarType: "percent",
+                        simvarTrueCondition: 100
+                    },
+                    {
+                        simvar: "GEAR LEFT POSITION",
+                        simvarType: "percent",
+                        simvarTrueCondition: 100
+                    },
+                    {
+                        simvar: "GEAR RIGHT POSITION",
                         simvarType: "percent",
                         simvarTrueCondition: 100
                     }

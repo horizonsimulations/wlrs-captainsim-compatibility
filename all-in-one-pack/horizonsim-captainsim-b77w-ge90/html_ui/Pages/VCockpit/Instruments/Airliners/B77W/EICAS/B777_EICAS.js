@@ -187,6 +187,8 @@ class B777_EICAS extends Airliners.BaseEICAS {
         }
     }
 
+    get isInteractive() { return true; }
+
     get templateID() {
         return "B777_EICAS";
     }
