@@ -20,7 +20,10 @@ class FMCTakeOffPage {
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else if (value === "") {
-                fmc._computeV1Speed();
+                if (!fmc._computeV1Speed()) {
+                    fmc.showErrorMessage("CHECK TAKEOFF DATA");
+                    return;
+                }
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else {
@@ -41,7 +44,10 @@ class FMCTakeOffPage {
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else if (value === "") {
-                fmc._computeVRSpeed();
+                if (!fmc._computeVRSpeed()) {
+                    fmc.showErrorMessage("CHECK TAKEOFF DATA");
+                    return;
+                }
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else {
@@ -62,7 +68,10 @@ class FMCTakeOffPage {
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else if (value === "") {
-                fmc._computeV2Speed();
+                if (!fmc._computeV2Speed()) {
+                    fmc.showErrorMessage("CHECK TAKEOFF DATA");
+                    return;
+                }
                 FMCTakeOffPage.ShowPage1(fmc);
             }
             else {

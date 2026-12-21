@@ -908,7 +908,11 @@ class FMCMainDisplay extends BaseAirliners {
             }
             let v = parseInt(s);
             if (isFinite(v)) {
-                if (v >= 0 && v < 1000) {
+                if (v > 0 && v < 1000) {
+                    if (v > this.vRSpeed || v > this.v2Speed) {
+                        this.showErrorMessage("V SPEEDS DISAGREE");
+                        return false;
+                    }
                     this.v1Speed = v;
                     this.customV1Speed = true;
                     SimVar.SetSimVarValue("L:AIRLINER_V1_SPEED", "Knots", this.v1Speed);
@@ -935,7 +939,11 @@ class FMCMainDisplay extends BaseAirliners {
             }
             let v = parseInt(s);
             if (isFinite(v)) {
-                if (v >= 0 && v < 1000) {
+                if (v > 0 && v < 1000) {
+                    if (v < this.v1Speed || v > this.v2Speed) {
+                        this.showErrorMessage("V SPEEDS DISAGREE");
+                        return false;
+                    }
                     this.vRSpeed = v;
                     this.customVRSpeed = true;
                     SimVar.SetSimVarValue("L:AIRLINER_VR_SPEED", "Knots", this.vRSpeed);
@@ -963,6 +971,10 @@ class FMCMainDisplay extends BaseAirliners {
             let v = parseInt(s);
             if (isFinite(v)) {
                 if (v > 0 && v < 1000) {
+                    if (v < this.v1Speed || v < this.vRSpeed) {
+                        this.showErrorMessage("V SPEEDS DISAGREE");
+                        return false;
+                    }
                     this.v2Speed = v;
                     this.customV2Speed = true;
                     SimVar.SetSimVarValue("L:AIRLINER_V2_SPEED", "Knots", this.v2Speed);
@@ -1438,6 +1450,7 @@ class FMCMainDisplay extends BaseAirliners {
         if (isFinite(value)) {
             if (value === 5  || value === 15 || value === 20) {
                 SimVar.SetSimVarValue("L:B777_TAKEOFF_FLAP_VALUE", "number", value);
+                if (this._takeOffFlap !== value) this.clearVSpeeds();
                 this._takeOffFlap = value;
                 SimVar.SetSimVarValue("H:B777_EICAS_2_UPDATE_ECL", "bool", 1);
                 return true;

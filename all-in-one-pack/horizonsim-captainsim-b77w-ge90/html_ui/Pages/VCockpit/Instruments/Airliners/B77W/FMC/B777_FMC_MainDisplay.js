@@ -581,92 +581,58 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             Number.isFinite(weight) && weight > 0 &&
             Number.isFinite(SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius"));
     }
-    _computeV1Speed() {
-        if (!this.hasTakeoffInputs()) return;
-        let runwayCoef = 1.0;
-        {
-            let runway = this.flightPlanManager.getDepartureRunway();
-            if (!runway) {
-                runway = this.flightPlanManager.getDetectedCurrentRunway();
-            }
-            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
-                let f = (runway.length - 1250) / (2500 - 1250);
-                runwayCoef = Utils.Clamp(f, 0, 1);
-            }
+    calculateTakeoffSpeeds() {
+        if (!this.hasTakeoffInputs()) return [];
+        const runway = this.flightPlanManager.getDepartureRunway() || this.flightPlanManager.getDetectedCurrentRunway();
+        const runwayCoef = runway && Number.isFinite(runway.length) && runway.length > 0
+            ? Utils.Clamp((runway.length - 1250) / 1250, 0, 1) : 1;
+        const weight = Utils.Clamp((this.getWeight(true) - 550) / (1000 - 550), 0, 1);
+        const flap = this.getTakeOffFLapHandle() - 3;
+        const index = this._getIndexFromTemp(SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius"));
+        const speed = (table, factor, correction) => {
+            const [min, max] = table[index];
+            return Math.round((min * (1 - runwayCoef) + max * runwayCoef) * factor - flap * correction);
+        };
+        // Keep the existing performance curves. An inconsistent V1 requires manual entry.
+        return [
+            speed(B777_FMC_MainDisplay._v1s, 0.93 + (1.5 - 0.93) * weight, 10),
+            speed(B777_FMC_MainDisplay._vRs, 0.95 + (1.4 - 0.95) * weight, 11),
+            speed(B777_FMC_MainDisplay._v2s, 0.978 + (1.5 - 0.974) * weight, 12)
+        ];
+    }
+    publishTakeoffSpeeds(requested) {
+        const fields = ["v1Speed", "vRSpeed", "v2Speed"];
+        const names = ["V1", "VR", "V2"];
+        const calculated = this.calculateTakeoffSpeeds();
+        const selected = fields.map((field, i) => requested === undefined
+            ? !this["custom" + names[i] + "Speed"] : requested === i);
+        const values = fields.map((field, i) => selected[i] ? calculated[i] : this[field]);
+        const valid = value => Number.isFinite(value) && value > 0;
+        if (requested === 0 && !valid(values[1])) values[1] = calculated[1];
+        for (let i = 2; i >= 0; i--) {
+            if (!selected[i]) continue;
+            const value = values[i];
+            const conflict = values.some((other, j) => valid(other) &&
+                ((j > i && value > other) || (j < i && !selected[j] && value < other)));
+            const result = valid(value) && !conflict ? value : undefined;
+            if (requested !== undefined && !result) return false;
+            this[fields[i]] = result;
+            this["custom" + names[i] + "Speed"] = false;
+            SimVar.SetSimVarValue("L:AIRLINER_" + names[i] + "_SPEED", "Knots", result || 0);
         }
-        let dWeightCoeff = (this.getWeight(true) - 550) / (1000 - 550);
-        dWeightCoeff = Utils.Clamp(dWeightCoeff, 0, 1);
-        dWeightCoeff = 0.93 + (1.5 - 0.93) * dWeightCoeff;
-        let flapsHandleIndex = this.getTakeOffFLapHandle();
-        let temp = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
-        let index = this._getIndexFromTemp(temp);
-        let min = B777_FMC_MainDisplay._v1s[index][0];
-        let max = B777_FMC_MainDisplay._v1s[index][1];
-        this.v1Speed = min * (1 - runwayCoef) + max * runwayCoef;
-        this.v1Speed *= dWeightCoeff;
-        this.v1Speed -= (flapsHandleIndex - 3) * 10;
-        this.v1Speed = Math.round(this.v1Speed);
-        SimVar.SetSimVarValue("L:AIRLINER_V1_SPEED", "Knots", this.v1Speed);
+        return true;
+    }
+    updateVSpeeds() {
+        if (Simplane.getIsGrounded() && !this.wasTurnedOff()) this.publishTakeoffSpeeds();
+    }
+    _computeV1Speed() {
+        return this.publishTakeoffSpeeds(0);
     }
     _computeVRSpeed() {
-        if (!this.hasTakeoffInputs()) return;
-        let runwayCoef = 1.0;
-        {
-            let runway = this.flightPlanManager.getDepartureRunway();
-            if (!runway) {
-                runway = this.flightPlanManager.getDetectedCurrentRunway();
-            }
-            console.log(runway);
-            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
-                let f = (runway.length - 1250) / (2500 - 1250);
-                runwayCoef = Utils.Clamp(f, 0, 1);
-            }
-        }
-        let dWeightCoeff = (this.getWeight(true) - 550) / (1000 - 550);
-        dWeightCoeff = Utils.Clamp(dWeightCoeff, 0, 1);
-        dWeightCoeff = 0.95 + (1.4 - 0.95) * dWeightCoeff;
-        let flapsHandleIndex = this.getTakeOffFLapHandle();
-        let temp = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
-        let index = this._getIndexFromTemp(temp);
-        console.log("Index From Temp = " + index);
-        let min = B777_FMC_MainDisplay._vRs[index][0];
-        let max = B777_FMC_MainDisplay._vRs[index][1];
-        this.vRSpeed = min * (1 - runwayCoef) + max * runwayCoef;
-        this.vRSpeed *= dWeightCoeff;
-        this.vRSpeed -= (flapsHandleIndex - 3) * 11;
-        this.vRSpeed = Math.round(this.vRSpeed);
-        SimVar.SetSimVarValue("L:AIRLINER_VR_SPEED", "Knots", this.vRSpeed);
-        console.log("Computed VRSpeed = " + this.vRSpeed);
+        return this.publishTakeoffSpeeds(1);
     }
     _computeV2Speed() {
-        if (!this.hasTakeoffInputs()) return;
-        let runwayCoef = 1.0;
-        {
-            let runway = this.flightPlanManager.getDepartureRunway();
-            if (!runway) {
-                runway = this.flightPlanManager.getDetectedCurrentRunway();
-            }
-            console.log(runway);
-            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
-                let f = (runway.length - 1250) / (2500 - 1250);
-                runwayCoef = Utils.Clamp(f, 0, 1);
-            }
-        }
-        let dWeightCoeff = (this.getWeight(true) - 550) / (1000 - 550);
-        dWeightCoeff = Utils.Clamp(dWeightCoeff, 0, 1);
-        dWeightCoeff = 0.978 + (1.5 - 0.974) * dWeightCoeff;
-        let flapsHandleIndex = this.getTakeOffFLapHandle();
-        let temp = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
-        let index = this._getIndexFromTemp(temp);
-        console.log("Index From Temp = " + index);
-        let min = B777_FMC_MainDisplay._v2s[index][0];
-        let max = B777_FMC_MainDisplay._v2s[index][1];
-        this.v2Speed = min * (1 - runwayCoef) + max * runwayCoef;
-        this.v2Speed *= dWeightCoeff;
-        this.v2Speed -= (flapsHandleIndex - 3) * 12;
-        this.v2Speed = Math.round(this.v2Speed);
-        SimVar.SetSimVarValue("L:AIRLINER_V2_SPEED", "Knots", this.v2Speed);
-        console.log("Computed VRSpeed = " + this.v2Speed);
+        return this.publishTakeoffSpeeds(2);
     }
     getFlapTakeOffSpeed() {
         let dWeight = (this.getWeight(true) - 200) / (528 - 200);

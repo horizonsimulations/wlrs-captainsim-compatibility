@@ -956,6 +956,14 @@ function runEdgeCases() {
     }
     record('PERF-ORDER', 'B', !invalid && complete >= 314 ? 'D' : 'A',
         'Valid ordered speeds or explicitly unavailable V1', JSON.stringify({invalid, complete}));
+    f.clearVSpeeds();
+    assert.equal(f.trySetV1Speed('145'), true);
+    assert.equal(f.trySetVRSpeed('144'), false);
+    assert.equal(f.trySetVRSpeed('150'), true);
+    assert.equal(f.trySetV2Speed('149'), false);
+    assert.equal(f.trySetV2Speed('155'), true);
+    f.publishTakeoffSpeeds();
+    assert.deepEqual([f.v1Speed, f.vRSpeed, f.v2Speed], [145, 150, 155]);
     await runLifecycle();
     runEdgeCases();
 
