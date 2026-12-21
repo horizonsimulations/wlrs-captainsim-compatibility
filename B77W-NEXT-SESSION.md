@@ -1,6 +1,12 @@
-# B77W v0.9.4 pilot checklist
+# B77W v0.9.5 pilot checklist
 
-Community build `02d6c18` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `c631ac8` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+## Cycle 06B.1 simulator checks
+
+1. From cold and dark, compare both engines' oil pressure through start, idle, takeoff thrust and shutdown. Record N1 and pressure for any jumps, frozen readings or unexpected alerts.
+2. During a normal approach, select Flaps 20, 25 and 30 in sequence below the respective placard speeds. Check that the indication settles at 25 before moving on. Note IAS, pitch, thrust and any unexpected movement.
+3. If comparing with v0.9.4, match aircraft weight, CG, weather and speed. Record any change in handling. No thrust or aerodynamic coefficients were adjusted.
 
 ## Cycle 06A pilot checks
 

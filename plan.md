@@ -1,10 +1,19 @@
 # B77W development plan
 
-**Version 0.9.4 · Reworked-AP-Logic · installed aircraft `02d6c18`**
+**Version 0.9.5 · Reworked-AP-Logic · installed aircraft `c631ac8`**
+
+## Cycle 06B.1 configuration fixes
+
+- b427dfc removes an empty Flaps 25 speed-factor entry. All five speed and factor pairs are unchanged.
+- b4a5d6e restores the 90% N1 oil-pressure breakpoint using the [MSFS SDK table example](https://docs.flightsimulator.com/html/Content_Configuration/SimObjects/Aircraft_SimO/engines_cfg.htm). This point still needs an in-sim check.
+- 06b2871 adds AntiGravity checks. The two defects triggered four failures on v0.9.4. All seven offline suites now pass. The 17 configuration observations need review before tuning.
+- Verified all 366 files for Community and the v0.9.4 rollback copy in MSFS LocalCache under `B77W-Backups/Cycle06B1-20261221-101023/02d6c18`. See the [pilot checklist](B77W-NEXT-SESSION.md).
+
+After pilot feedback, investigate GE90 thrust and fuel flow in 06B.2, then inertia, flap aerodynamics and handling in 06B.3. Keep tested workarounds and compare one change at a time.
 
 ## Cycle 06A performance checks
 
-Community and the rollback copy both passed verification against Git, 366 files each. The v0.9.3 backup is in MSFS LocalCache under `B77W-Backups/Cycle06A-20261221-094835/23babc1`. All six offline suites passed, including the AntiGravity performance tests. Live checks are pending in [the pilot checklist](B77W-NEXT-SESSION.md).
+The v0.9.4 installation and its rollback copy both passed verification against Git, 366 files each. The v0.9.3 backup is in MSFS LocalCache under `B77W-Backups/Cycle06A-20261221-094835/23babc1`. All six offline suites passed, including the AntiGravity performance tests. Live checks are pending in [the pilot checklist](B77W-NEXT-SESSION.md).
 
 - cbb220b and c07ec31 correct trim interpolation and refresh CG after payload shifts. Retain the tested +6 offset until flight data supports a change.
 - 1f31853 derives VREF from LATAM PI.10.20 examples (PDF page 354) by subtracting the 10 kt additive. The 160 to 360 t table also supplies maneuver speeds. Its upper end does not change landing weight limits.
