@@ -342,8 +342,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_Api/SimbriefApiB77W.js",
-      "size": 846,
-      "date": 134420420919777641
+      "size": 1447,
+      "date": 134422991719809579
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/HorizonSimADIRU.js",
@@ -357,8 +357,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/HorizonSimConnection.js",
-      "size": 18589,
-      "date": 134422941142552415
+      "size": 20198,
+      "date": 134422992704950732
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/HorizonSimFuelling.js",
@@ -762,8 +762,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMCMainDisplay.js",
-      "size": 117953,
-      "date": 134422942926526812
+      "size": 118059,
+      "date": 134422992704995031
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_AltnPage.js",
@@ -852,8 +852,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_PerfInitPage.js",
-      "size": 9682,
-      "date": 134420420919797807
+      "size": 9542,
+      "date": 134422991942986165
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_PosInitPage.js",
@@ -872,8 +872,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_RoutePage.js",
-      "size": 30960,
-      "date": 134422940812274530
+      "size": 31634,
+      "date": 134422992704965946
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_SelectWptPage.js",
@@ -1157,8 +1157,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/UTILS/B777_FMC_Simbrief.js",
-      "size": 1286,
-      "date": 133667424538561505
+      "size": 2180,
+      "date": 134422991719877499
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/UTILS/B777_FMC_Taf.js",
