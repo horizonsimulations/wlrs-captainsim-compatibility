@@ -575,14 +575,21 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             case 30: return 6;
         }
     }
+    hasTakeoffInputs() {
+        const weight = this.getWeight(true);
+        return [5, 15, 20].includes(this.getTakeOffFlap()) &&
+            Number.isFinite(weight) && weight > 0 &&
+            Number.isFinite(SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius"));
+    }
     _computeV1Speed() {
+        if (!this.hasTakeoffInputs()) return;
         let runwayCoef = 1.0;
         {
             let runway = this.flightPlanManager.getDepartureRunway();
             if (!runway) {
                 runway = this.flightPlanManager.getDetectedCurrentRunway();
             }
-            if (runway) {
+            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
                 let f = (runway.length - 1250) / (2500 - 1250);
                 runwayCoef = Utils.Clamp(f, 0, 1);
             }
@@ -602,6 +609,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         SimVar.SetSimVarValue("L:AIRLINER_V1_SPEED", "Knots", this.v1Speed);
     }
     _computeVRSpeed() {
+        if (!this.hasTakeoffInputs()) return;
         let runwayCoef = 1.0;
         {
             let runway = this.flightPlanManager.getDepartureRunway();
@@ -609,7 +617,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 runway = this.flightPlanManager.getDetectedCurrentRunway();
             }
             console.log(runway);
-            if (runway) {
+            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
                 let f = (runway.length - 1250) / (2500 - 1250);
                 runwayCoef = Utils.Clamp(f, 0, 1);
             }
@@ -631,6 +639,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         console.log("Computed VRSpeed = " + this.vRSpeed);
     }
     _computeV2Speed() {
+        if (!this.hasTakeoffInputs()) return;
         let runwayCoef = 1.0;
         {
             let runway = this.flightPlanManager.getDepartureRunway();
@@ -638,7 +647,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 runway = this.flightPlanManager.getDetectedCurrentRunway();
             }
             console.log(runway);
-            if (runway) {
+            if (runway && Number.isFinite(runway.length) && runway.length > 0) {
                 let f = (runway.length - 1250) / (2500 - 1250);
                 runwayCoef = Utils.Clamp(f, 0, 1);
             }

@@ -999,6 +999,10 @@ class FMCMainDisplay extends BaseAirliners {
         let accAlt = NaN;
         let airportElevation = 0;
         let origin = this.flightPlanManager.getOrigin();
+        if (!origin) {
+            this.showErrorMessage("ENTER ORIGIN");
+            return false;
+        }
         if(isFinite(origin.altitudeinFP)) {
             airportElevation = Math.round(origin.altitudeinFP / 10) * 10;
         }
@@ -1017,6 +1021,10 @@ class FMCMainDisplay extends BaseAirliners {
         let thrRed = NaN;
         let airportElevation = 0;
         let origin = this.flightPlanManager.getOrigin();
+        if (!origin) {
+            this.showErrorMessage("ENTER ORIGIN");
+            return false;
+        }
         if(isFinite(origin.altitudeinFP)) {
             airportElevation = Math.round(origin.altitudeinFP / 10) * 10;
         }
