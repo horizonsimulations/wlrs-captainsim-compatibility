@@ -1,6 +1,14 @@
 # B77W development plan
 
-**Version 0.9.1 · Reworked-AP-Logic · installed aircraft `92c5a32`**
+**Version 0.9.2 · Reworked-AP-Logic · installed aircraft `18d0a9d`**
+
+## Live testing after Cycle 05A
+
+The pilot reported a stuck SimBrief request and unresponsive second keypad. SB-01 and CDU-01 are installed for retest. Both keypads feed the same gauge. The verified 0.9.1 backup is in MSFS LocalCache under `B77W-Backups/CDUHotfix-20261220-230219/92c5a32`.
+
+- Verify the cold-and-dark A/P legend separately from AP master state. Check mechanical F/D switch movement, electrical availability and PFD indications independently.
+- Check ground TO/GA roll and pitch, ALT within 20 ft, LNAV without an active route and VNAV with incomplete performance. LATAM FCOM PDF pp. 597–605, 629–630. Keep shared FD behavior until tested.
+- Trace VOR/OFF/ADF selector positions against ND indications. Inspect GEAR hatching and clipping, ELEC backup paths and current readings, and CHKL click routing through the model and gauge.
 
 Cycle 05A is installed. All 366 Community files verified. Await the [pilot flight](B77W-NEXT-SESSION.md) before promotion. Keep the pre-AP backup `codex/b77w-pre-ap-backup` at `d5a36a8` unchanged.
 

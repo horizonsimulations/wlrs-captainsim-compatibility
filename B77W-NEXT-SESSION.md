@@ -1,6 +1,8 @@
-# B77W v0.9.1 pilot checklist
+# B77W v0.9.2 pilot checklist
 
-Community build `92c5a32` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `18d0a9d` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+First test UTILS → SIMBRIEF → CHECK (3R). Verify ID VALID or USER VALID, then RTE → LOAD (4L), check MOD and EXEC. Check PERF INIT → ACCEPT and test both physical keypads. On failure record the message, elapsed time and whether LOAD appeared.
 
 ## Cycle 05A priority flight
 
