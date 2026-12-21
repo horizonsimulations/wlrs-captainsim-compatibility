@@ -661,6 +661,7 @@ for (const [label, fnName, input] of [
         ['NEGATIVE', '-500', false],
         ['ZERO', '0', false],
         ['EXCESSIVE', '99999', false],
+        ['MINUS-ONE', '399', false], ['MINIMUM', '400', true], ['MAXIMUM', '9999', true],
         ['VALID-1500', '1500', true]
     ]) {
         h.clearLog();

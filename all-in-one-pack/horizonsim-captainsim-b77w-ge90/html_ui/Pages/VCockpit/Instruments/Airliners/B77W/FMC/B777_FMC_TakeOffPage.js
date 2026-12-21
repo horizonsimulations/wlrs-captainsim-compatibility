@@ -179,49 +179,35 @@ class FMCTakeOffPage {
         
         //Acceleration Height Settable
         let accelHtCell = "";
-        let airportElevation = 0;
-        let origin = fmc.flightPlanManager.getOrigin();
-        if (origin) {
-            if(origin.altitudeinFP) {
-                airportElevation = Math.round(origin.altitudeinFP / 10) * 10;
-            }
-        }
-        let accelHt = SimVar.GetSimVarValue("L:AIRLINER_ACC_ALT", "number") - airportElevation;
+        const airportElevation = fmc.departureElevationFeet();
+        const accelHt = fmc.accelerationAltitude - airportElevation;
         if (accelHt) {
             accelHtCell = accelHt.toFixed(0) + "FT";
         }
         fmc.onRightInput[1] = () => {
             let value = fmc.inOut;
             fmc.clearUserInput();
-            fmc.trySetAccelerationAltitude(value, (result) => {
-                if (result) {
-                    FMCTakeOffPage.ShowPage2(fmc);
-                }
-            });
+            if (fmc.trySetAccelerationAltitude(value)) FMCTakeOffPage.ShowPage2(fmc);
         };
         
         //Thrust Reduction Height Settable
         let thrRedCell = "";
         let armedCLBThrust = "CLB";
-        let mode = Simplane.getEngineThrustTakeOffMode(0);
+        let mode = fmc.getThrustCLBMode();
         if (mode === 1) {
             armedCLBThrust += "-1"; 
         }
         if (mode === 2) {
             armedCLBThrust += "-2"; 
         }
-        let thrRedHt = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number") - airportElevation;
+        const thrRedHt = fmc.thrustReductionAltitude - airportElevation;
         if (thrRedHt) {
             thrRedCell = armedCLBThrust + "\xa0\xa0\xa0\xa0" + thrRedHt.toFixed(0) + "FT";
         }
         fmc.onRightInput[2] = () => {
             let value = fmc.inOut;
             fmc.clearUserInput();
-            fmc.trySetThrustReductionAltitude(value, (result) => {
-                if (result) {
-                    FMCTakeOffPage.ShowPage2(fmc);
-                }
-            });
+            if (fmc.trySetThrustReductionAltitude(value)) FMCTakeOffPage.ShowPage2(fmc);
         };
 
         fmc.setTemplate([

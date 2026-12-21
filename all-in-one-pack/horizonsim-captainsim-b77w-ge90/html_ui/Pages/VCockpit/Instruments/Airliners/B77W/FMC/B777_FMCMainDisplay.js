@@ -566,7 +566,7 @@ class FMCMainDisplay extends BaseAirliners {
             }
             this.flightPlanManager.setDestination(airport.icao, () => {
                 this.tmpDestination = airport.ident;
-                this.recalculateTHRRedAccTransAlt();
+                this.updateArrivalReference();
                 callback(true);
             });
         });
@@ -1008,48 +1008,33 @@ class FMCMainDisplay extends BaseAirliners {
         return false;
     }
     trySetAccelerationAltitude(s) {
-        let accAlt = NaN;
-        let airportElevation = 0;
-        let origin = this.flightPlanManager.getOrigin();
-        if (!origin) {
-            this.showErrorMessage("ENTER ORIGIN");
-            return false;
-        }
-        if(isFinite(origin.altitudeinFP)) {
-            airportElevation = Math.round(origin.altitudeinFP / 10) * 10;
-        }
-        if (s) {
-            accAlt = parseInt(s);
-        }
-        if (isFinite(accAlt)) {
-            this.accelerationAltitude = accAlt + airportElevation;
-            SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
-            return true;
-        }
-        this.showErrorMessage(this.defaultInputErrorMessage);
-        return false;
+        return this.setDepartureHeight(s, true);
     }
     trySetThrustReductionAltitude(s) {
-        let thrRed = NaN;
-        let airportElevation = 0;
-        let origin = this.flightPlanManager.getOrigin();
-        if (!origin) {
-            this.showErrorMessage("ENTER ORIGIN");
+        return this.setDepartureHeight(s, false);
+    }
+    setDepartureHeight(input, acceleration) {
+        const field = this.departureElevationFeet();
+        if (!Number.isFinite(field)) {
+            this.showErrorMessage("CHECK ORIGIN");
             return false;
         }
-        if(isFinite(origin.altitudeinFP)) {
-            airportElevation = Math.round(origin.altitudeinFP / 10) * 10;
+        const height = Number(input);
+        if (!/^\d{1,4}$/.test(input) || height < 400 || height > 9999) {
+            this.showErrorMessage(this.defaultInputErrorMessage);
+            return false;
         }
-        if (s) {
-            thrRed = parseInt(s);
+        this._departureHeightOrigin = this.flightPlanManager.getOrigin().icao;
+        if (acceleration) {
+            this._accelerationHeight = height;
+            this.accelerationAltitude = field + height;
+            SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
+        } else {
+            this._reductionHeight = height;
+            this.thrustReductionAltitude = field + height;
+            SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);
         }
-        if (isFinite(thrRed)) {
-            this.thrustReductionAltitude = thrRed + airportElevation;
-            SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);   
-            return true;
-        }
-        this.showErrorMessage(this.defaultInputErrorMessage);
-        return false;
+        return true;
     }
     trySetFlapsTHS(s) {
         if (s) {
@@ -2336,17 +2321,25 @@ class FMCMainDisplay extends BaseAirliners {
     }
     recalculateTHRRedAccTransAlt() {
         const origin = this.flightPlanManager.getOrigin();
+        if (!origin || origin.icao !== this._departureHeightOrigin) {
+            this._departureHeightOrigin = origin && origin.icao;
+            this._reductionHeight = undefined;
+            this._accelerationHeight = undefined;
+        }
         const field = this.departureElevationFeet();
         const altitude = Number.isFinite(field) ? field : Simplane.getAltitude();
         if (Number.isFinite(altitude)) {
-            this.thrustReductionAltitude = altitude + 1500;
-            this.accelerationAltitude = altitude + 3000;
+            this.thrustReductionAltitude = altitude + (this._reductionHeight || 1500);
+            this.accelerationAltitude = altitude + (this._accelerationHeight || 3000);
             SimVar.SetSimVarValue("L:AIRLINER_THR_RED_ALT", "Number", this.thrustReductionAltitude);
             SimVar.SetSimVarValue("L:AIRLINER_ACC_ALT", "Number", this.accelerationAltitude);
         }
         if (origin && origin.infos instanceof AirportInfo && Number.isFinite(origin.infos.transitionAltitude)) {
             this.transitionAltitude = origin.infos.transitionAltitude;
         }
+        this.updateArrivalReference();
+    }
+    updateArrivalReference() {
         const destination = this.flightPlanManager.getDestination();
         if (destination && destination.infos instanceof AirportInfo) {
             this.perfApprTransAlt = destination.infos.transitionAltitude;
