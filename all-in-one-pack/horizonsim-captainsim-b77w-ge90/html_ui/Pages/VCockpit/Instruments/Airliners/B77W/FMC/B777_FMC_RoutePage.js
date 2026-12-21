@@ -495,6 +495,7 @@ class FMCRoutePage {
         this._fmc.flightPlanManager.createNewFlightPlan(() => {
             this._fmc.updateRouteOrigin(icao, (result) => {
                 if (result) {
+                    this._fmc.stageGroundDeparture();
                     this._fmc.fpHasChanged = true;
                     SimVar.SetSimVarValue("L:WT_CJ4_INHIBIT_SEQUENCE", "number", 0);
                     //this._fmc.resetVspeeds();

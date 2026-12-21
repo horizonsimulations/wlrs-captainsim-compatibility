@@ -543,6 +543,38 @@ class FMCMainDisplay extends BaseAirliners {
         this.showErrorMessage("NOT IN DATABASE");
         return false;
     }
+    // Only a completed ground route replacement can start another departure.
+    stageGroundDeparture() {
+        const origin = this.flightPlanManager.getOrigin();
+        if (!origin || !Simplane.getIsGrounded()) return;
+        this._pendingDeparture = origin.icao;
+        if (this.flightPlanManager.getCurrentFlightPlanIndex() === 0) this.commitGroundDeparture();
+    }
+    commitGroundDeparture() {
+        const pending = this._pendingDeparture;
+        this._pendingDeparture = undefined;
+        const origin = this.flightPlanManager.getOrigin();
+        if (!pending || !origin || origin.icao !== pending || !Simplane.getIsGrounded()) return false;
+        this.currentFlightPhase = FlightPhase.FLIGHT_PHASE_TAKEOFF;
+        SimVar.SetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number", this.currentFlightPhase);
+        this.flightPhaseHasChangedToCruise = false;
+        this.flightPhaseHasChangedToDescent = false;
+        this._isStepClimbing = false;
+        this._touchdownRequest = undefined;
+        this.throttleHasIdled = false;
+        this.landingReverseAvail = false;
+        this.togaSpeedSet = false;
+        if (this._navModeSelector) {
+            this._navModeSelector.togaPushedForTO = false;
+            this._navModeSelector.isEarlyDescent = false;
+        }
+        this.selectedApproachFlap = NaN;
+        this.selectedApproachSpeed = NaN;
+        this.clearVSpeeds();
+        this._departureHeightOrigin = undefined;
+        this.recalculateTHRRedAccTransAlt();
+        return true;
+    }
     updateRouteOrigin(newRouteOrigin, callback = EmptyCallback.Boolean) {
         this.dataManager.GetAirportByIdent(newRouteOrigin).then(airport => {
             if (!airport) {
@@ -552,7 +584,6 @@ class FMCMainDisplay extends BaseAirliners {
             this.flightPlanManager.clearFlightPlan(() => {
                 this.flightPlanManager.setOrigin(airport.icao, () => {
                     this.tmpOrigin = airport.ident;
-                    this.recalculateTHRRedAccTransAlt();
                     callback(true);
                 });
             });
@@ -868,6 +899,7 @@ class FMCMainDisplay extends BaseAirliners {
         this.flightPlanManager.clearArrivalDiscontinuity(callback);
     }
     eraseTemporaryFlightPlan(callback = EmptyCallback.Void) {
+        this._pendingDeparture = undefined;
         this.flightPlanManager.setCurrentFlightPlanIndex(0, false, () => {
             SimVar.SetSimVarValue("L:FMC_FLIGHT_PLAN_IS_TEMPORARY", "number", 0);
             SimVar.SetSimVarValue("L:MAP_SHOW_TEMPORARY_FLIGHT_PLAN", "number", 0);
@@ -880,6 +912,12 @@ class FMCMainDisplay extends BaseAirliners {
                 this.flightPlanManager.setCurrentFlightPlanIndex(0, false, () => {
                     SimVar.SetSimVarValue("L:FMC_FLIGHT_PLAN_IS_TEMPORARY", "number", 0);
                     SimVar.SetSimVarValue("L:MAP_SHOW_TEMPORARY_FLIGHT_PLAN", "number", 0);
+                    const newDeparture = this.commitGroundDeparture();
+                    if (!newDeparture && Simplane.getIsGrounded() && this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_TAKEOFF) {
+                        this.recalculateTHRRedAccTransAlt();
+                    } else if (!newDeparture) {
+                        this.updateArrivalReference();
+                    }
                     if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_APPROACH) {
                         this.flightPlanManager.activateApproach();
                     }

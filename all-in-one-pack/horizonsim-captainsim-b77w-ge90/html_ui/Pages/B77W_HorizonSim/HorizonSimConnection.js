@@ -319,24 +319,30 @@ const getFplnFromSimBrief = async (fmc) => {
     const updateFrom = () => {
         console.log("UPDATE FROMTO");
         const from = plan.originIcao;
-        fmc.flightPlanManager.setActiveWaypointIndex(0, () => {
-            fmc.eraseTemporaryFlightPlan(() => {
-                fmc.flightPlanManager.clearFlightPlan(() => {
-                    fmc.ensureCurrentFlightPlanIsTemporary(() => {
-                        fmc.updateRouteOrigin(parseAirport(from), updateDestination);
-                    });
-                });
+        // Build the uplink in MOD. Clearing the active plan here would defeat ERASE.
+        fmc.eraseTemporaryFlightPlan(() => {
+            fmc.ensureCurrentFlightPlanIsTemporary((ready) => {
+                if (ready === false) return cancelImport();
+                fmc.updateRouteOrigin(parseAirport(from), updateDestination);
             });
         });
     };
 
-    const updateDestination = () => {
+    const cancelImport = () => {
+        fmc.eraseTemporaryFlightPlan(() => {
+            fmc.flightPlanManager.resumeSync();
+            fmc.setMsg("ROUTE UPLINK FAILED");
+        });
+    };
+    const updateDestination = (success) => {
+        if (!success) return cancelImport();
         console.log("UPDATE DESTINATION");
         const dest = plan.destinationIcao;
         fmc.updateRouteDestination(parseAirport(dest), updateFlightNumber);
     };
 
-    const updateFlightNumber = () => {
+    const updateFlightNumber = (success) => {
+        if (!success) return cancelImport();
         let flightNo = plan.flight_number;
         if (flightNo) {
             if (typeof plan.icao_airline === "string") {
@@ -356,6 +362,7 @@ const getFplnFromSimBrief = async (fmc) => {
         const addWaypoint = async () => {
             if (idx >= routeArr.length - 1) {
                 // DONE
+                fmc.stageGroundDeparture();
                 fmc.flightPlanManager.resumeSync();
                 fmc.flightPlanManager.setActiveWaypointIndex(1);
                 SimVar.SetSimVarValue("L:WT_CJ4_INHIBIT_SEQUENCE", "number", 0);

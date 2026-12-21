@@ -92,6 +92,7 @@ function createHarness() {
         onInteractionEvent() {}
         onUpdate() {}
         onPowerOn() {}
+        onShutDown() {}
         clearDisplay() {}
         setTemplate() {}
         showErrorMessage(msg) { this.lastError = msg; }
@@ -808,8 +809,47 @@ async function runLifecycle() {
     h.fmc.currentFlightPhase = 6;
     h.vars['L:AIRLINER_FLIGHT_PHASE'] = 6;
     h.fmc.v2Speed = 152;
-    await h.exp.getFplnFromSimBrief(h.fmc);
-    await new Promise(r => setImmediate(r));
+    // Model ACT vs MOD using the production erase, copy and insert callbacks.
+    let active = { ...h.plan };
+    let index = 0;
+    delete h.fmc.eraseTemporaryFlightPlan;
+    delete h.fmc.ensureCurrentFlightPlanIsTemporary;
+    h.fpm.getCurrentFlightPlanIndex = () => index;
+    h.fpm.getFlightPlan = i => i === 0 && index === 1 ? active : h.plan;
+    h.fpm.setCurrentFlightPlanIndex = (i, _, cb) => {
+        index = i;
+        if (!i) for (const key of ['originAirfield','destinationAirfield','waypoints','activeWaypointIndex']) h.plan[key] = active[key];
+        cb(true);
+    };
+    h.fpm.copyCurrentFlightPlanInto = (i, cb) => {
+        active = { ...h.plan };
+        cb();
+    };
+    h.fpm.activateApproach = () => {};
+    const upload = async () => {
+        await h.exp.getFplnFromSimBrief(h.fmc);
+        await new Promise(r => setImmediate(r));
+    };
+    h.fmc.simbrief.originIcao = 'KDEN';
+    await upload();
+    assert.equal(index, 1);
+    assert.equal(h.fmc.currentFlightPhase, 6);
+    assert.equal(h.fmc.v2Speed, 152);
+    assert.equal(active.originAirfield.ident, 'KSFO');
+    h.fmc.eraseTemporaryFlightPlan();
+    assert.equal(h.plan.originAirfield.ident, 'KSFO');
+    assert.equal(h.fmc.v2Speed, 152);
+    assert.equal(h.fmc.currentFlightPhase, 6);
+    h.fmc.simbrief.destinationIcao = 'XXXX';
+    await upload();
+    assert.equal(index, 0);
+    assert.equal(h.fmc.currentFlightPhase, 6);
+    assert.equal(h.fmc.v2Speed, 152);
+    h.fmc.simbrief.destinationIcao = 'KSEA';
+    await upload();
+    h.fmc.insertTemporaryFlightPlan();
+    assert.equal(index, 0);
+    assert.equal(h.plan.originAirfield.ident, 'KDEN');
     record('D-SECOND-FLIGHT-SIMBRIEF', 'D', h.fmc.currentFlightPhase === 2 && !h.fmc.v2Speed ? 'D' : 'A',
         'SimBrief new route on ground resets prior APPROACH phase and V2',
         `phase=${h.fmc.currentFlightPhase}, phaseLVar=${h.vars['L:AIRLINER_FLIGHT_PHASE']}, v2=${h.fmc.v2Speed}`);
@@ -830,6 +870,18 @@ async function runLifecycle() {
     assert.equal(h.fmc.inOut, 'NOT ON GROUND', 'airborne setOrigin blocked');
     assert.equal(h.fmc.currentFlightPhase, 4, 'airborne diversion must not reset flight phase');
     assert.equal(h.fmc.v2Speed, 152, 'airborne diversion must not clear V2');
+    h.fmc._navModeSelector.currentVerticalActiveState = h.exp.V.GA;
+    h.fmc.currentFlightPhase = 6;
+    h.fmc.stageGroundDeparture();
+    h.fmc.commitGroundDeparture();
+    assert.equal(h.fmc.currentFlightPhase, 6);
+    assert.equal(h.fmc.v2Speed, 152);
+    h.fmc.onShutDown();
+    h.fmc.initRadioNav = () => {};
+    h.fmc.updateFuelVars = () => {};
+    h.fmc.onPowerOn();
+    assert.equal(h.fmc.currentFlightPhase, 6);
+    assert.equal(h.plan.originAirfield.ident, 'KDEN');
     record('D-NEG-CONTROLS', 'D', 'D',
         'Airborne setOrigin blocked with NOT ON GROUND; flight state preserved',
         `inOut="${h.fmc.inOut}", phase=${h.fmc.currentFlightPhase}, v2=${h.fmc.v2Speed}`);
