@@ -12,8 +12,13 @@ var B777_LowerEICAS_GEAR;
         }
         init() {
             this.isInitialised = true;
-            this.gearDoorOpenLines = document.querySelector("#open-labels");
-            this.gearDoorClosedText = document.querySelector("#closed-labels");
+            this.gearDoorClosedText = this.querySelector("#closed-labels");
+            const left = this.querySelector("#gear-left-stripes");
+            const right = this.querySelector("#gear-right-stripes");
+            if (!right.firstElementChild) {
+                for (const line of left.children) right.appendChild(line.cloneNode(true));
+            }
+            this.stripes = [this.querySelector("#gear-nose-stripes"), left, right];
             this.noseLeft = document.querySelector("#brakeTemp1");
             this.noseRight = document.querySelector("#brakeTemp2");
             this.mainLeft1 = document.querySelector("#brakeTemp3");
@@ -167,16 +172,14 @@ var B777_LowerEICAS_GEAR;
             if (!this.isInitialised) {
                 return;
             }
-            var GearDoorsOpen = SimVar.GetSimVarValue("GEAR POSITION", "enum");
-            var GearAnimClosed = SimVar.GetSimVarValue("GEAR ANIMATION POSITION", "percent");
-        		
-            if ((GearDoorsOpen == 1) || (GearAnimClosed == 0)) {
-            	this.gearDoorOpenLines.style.visibility = "hidden";
-            	this.gearDoorClosedText.style.visibility = "visible";
-            } else {
-            	this.gearDoorOpenLines.style.visibility = "visible";   
-            	this.gearDoorClosedText.style.visibility = "hidden";
-            }
+            // Approximate door travel from each leg independently. Both locked endpoints are closed.
+            ["CENTER", "LEFT", "RIGHT"].forEach((side, i) => {
+                const position = SimVar.GetSimVarValue("GEAR " + side + " POSITION", "percent");
+                const valid = Number.isFinite(position) && position >= 0 && position <= 100;
+                const transit = valid && position > 0.1 && position < 99.9;
+                this.stripes[i].style.visibility = transit ? "visible" : "hidden";
+                this.gearDoorClosedText.children[i].style.visibility = valid && !transit ? "visible" : "hidden";
+            });
         }
     }
     B777_LowerEICAS_GEAR.Display = Display;
