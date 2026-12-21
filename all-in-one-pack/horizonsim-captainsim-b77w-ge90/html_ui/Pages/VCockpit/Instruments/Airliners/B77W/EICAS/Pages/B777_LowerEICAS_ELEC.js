@@ -91,6 +91,13 @@ var B777_LowerEICAS_ELEC;
 			const feed = this.querySelector(line);
 			feed.style.stroke = online && powered ? "lime" : "white";
 			feed.style.strokeWidth = online && powered ? "4px" : "2px";
+			// CS has no separate utility contactors. Show supply at each main, independent of its IDG.
+			const branch = side === "left" ? "#leftMainToLeftUtils" : "#rightMainToRightUtils";
+			for (const segment of [1, 2]) {
+				const wire = this.querySelector(branch + segment);
+				wire.style.stroke = powered ? "lime" : "white";
+				wire.style.strokeWidth = powered ? "4px" : "2px";
+			}
 		}
 
 		// HS-DISP: tie bus, bus tie breakers (auto mode, closed whenever the tie bus is energised),

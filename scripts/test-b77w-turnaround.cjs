@@ -51,6 +51,9 @@ function power(battery, primary, secondary, apu, engines) {
     vars['ELECTRICAL GENALT BUS VOLTAGE:3'] = apu ? 28 : 0;
     elec.update(250);
     assert.equal(lit('apuToTie'), apu);
+    for (const branch of ['leftMainToLeftUtils', 'rightMainToRightUtils']) {
+        for (const segment of [1, 2]) assert.equal(element('#' + branch + segment).style.stroke, powered ? 'lime' : 'white');
+    }
     assert.equal(lit('hotBatt'), battery >= 20);
     for (const [id, status] of [['priExt', primary], ['secExt', secondary]]) {
         assert.equal(lit(id, 'Avail'), status === 1);
