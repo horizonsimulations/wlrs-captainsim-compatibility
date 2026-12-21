@@ -173,12 +173,14 @@ for (const hardware of [false, true]) {
     if (!hardware) {
         display.onEvent('THROTTLE_TO_GA');
         tick(16); // Asobo may deliver the H-event before the native state changes.
-        assert.equal(hits(managed), 0);
+        assert.equal(hits(managed), 1, 'cockpit press acts before native feedback');
     }
     sim.toga = true;
     tick(16);
     assert.equal(hits(managed), 1, 'TO/GA on first instrument update with feedback');
     assert.equal(vars['K:AP_N1_REF_SET'], 97);
+    assert.equal(hits('K:THROTTLE_SET'), 1);
+    assert.equal(vars['K:THROTTLE_SET'], Math.round(0.97 * 16383));
     assert.equal(sim.fma.autoThrottle, 'THRREF');
     assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
     assert.equal(hits(flc), 0);
@@ -237,6 +239,49 @@ console.log('PASS cockpit and hardware TO/GA, delayed feedback, 50 kt inhibit, 8
     assert.equal(hits(managed), 1, 'go-around thrust above 50 kt');
 }
 console.log('PASS ground altitude lock, disarm during takeoff and airborne go-around');
+
+for (const ground of [true, false]) {
+    for (const limit of [92.5, NaN, 0, 104]) {
+        const { sim, vars, display, hits, tick } = setup();
+        tick(1);
+        Object.assign(sim, { ground, ias: ground ? 0 : 145, agl: ground ? 0 : 120 });
+        vars['AUTOTHROTTLE ACTIVE'] = 1;
+        vars['L:AIRLINER_FLIGHT_PHASE'] = ground ? 2 : 6;
+        display.getThrustTakeOffLimit = () => limit;
+        display.onEvent('THROTTLE_TO_GA');
+        const target = limit === 92.5 ? 92.5 : 100;
+        const raw = Math.round(target * 16383 / 100);
+        assert.equal(vars['K:THROTTLE_SET'], raw, 'full demand on the press itself');
+        assert.equal(vars['K:AP_N1_REF_SET'], Math.round(limit || 100));
+        assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
+        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 28;
+        vars['GENERAL ENG THROTTLE LEVER POSITION:2'] = target;
+        tick(110);
+        assert.equal(vars['K:THROTTLE1_SET'], raw, 'partial lever movement corrected without another press');
+        assert.equal(hits('K:THROTTLE2_SET'), 0);
+        sim.toga = true;
+        tick(16);
+        assert.equal(hits('K:THROTTLE_SET'), 1);
+        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = target;
+        tick(160);
+        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 0;
+        tick(150);
+        assert.equal(hits('K:THROTTLE1_SET'), 1, 'completed request releases levers');
+    }
+}
+for (const reason of ['timeout', 'disarm', 'release', 'hold', 'reverse']) {
+    const { sim, display, hits, tick, vars } = setup();
+    tick(1);
+    sim.toga = true;
+    tick(16);
+    if (reason === 'release') sim.toga = false;
+    if (reason === 'disarm') sim.armed = false;
+    if (reason === 'hold') sim.ias = 80;
+    if (reason === 'reverse') vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = -10;
+    tick(reason === 'timeout' ? 520 : 120);
+    assert.equal(hits('K:THROTTLE1_SET'), 0, reason);
+}
+console.log('PASS single press, partial TO/GA advance, full fallback, duplicate feedback and release');
 
 // ============================================================================
 // TEST-01: Linked FD, AP engage/disconnect, ALT capture/hold, target changes,
