@@ -218,6 +218,8 @@ function createHarness() {
     for (const file of [
         WT_AP + 'WT_VnavAutopilot.js',
         WT_AP + 'B777RSNavModeSelector.js',
+        'B77W_Api/SimbriefApiB77W.js',
+        FMC_DIR + 'UTILS/B777_FMC_Simbrief.js',
         FMC_DIR + 'B777_FMCMainDisplay.js',
         FMC_DIR + 'Boeing777_FMC.js',
         FMC_DIR + 'B777_FMC_MainDisplay.js',
@@ -236,6 +238,7 @@ function createHarness() {
         TakeOffPage: FMCTakeOffPage,
         RoutePage: FMCRoutePage,
         Position: FMC_PosReport,
+        Setup: FMC_Utils_Simbrief,
         ThrustModeDisplay: Boeing.ThrustModeDisplay,
         V: VerticalNavModeState,
         L: LateralNavModeState,
@@ -979,6 +982,47 @@ function runEdgeCases() {
 }
 
 (async () => {
+    const link = createHarness();
+    const account = {};
+    link.ctx.WTDataStore = { get: (k, fallback) => account[k] || fallback, set: (k,v) => account[k] = v };
+    const cdu = link.fmc;
+    cdu.setTemplate = rows => { cdu.screen = rows; };
+    cdu.clearDisplay = () => { cdu.onLeftInput = []; cdu.onRightInput = []; };
+    link.exp.Setup.ShowPage(cdu);
+    cdu.inOut = '12345';
+    cdu.onLeftInput[0]();
+    link.ctx.fetch = () => new Promise(() => {});
+    const check = cdu.onRightInput[2]();
+    await new Promise(resolve => setImmediate(resolve));
+    link.flushTimers();
+    await check;
+    assert.equal(cdu.screen[6][0], 'SIMBRIEF TIMEOUT');
+    const rte = new link.exp.RoutePage(cdu);
+    rte.bindEvents();
+    link.ctx.fetch = async () => ({ok:false, status:400});
+    await cdu.onLeftInput[2]();
+    assert.equal(cdu._ofpStatus, 'CHECK PILOT ID');
+    assert.equal(rte.store.requestData, '<SEND');
+    link.ctx.fetch = async () => ({ok:true, json:async () => ({
+        origin:{icao_code:'KDEN'}, destination:{icao_code:'KSFO'}, general:{route:'DCT',initial_altitude:34000,costindex:0},
+        params:{},aircraft:{},fuel:{},weights:{},times:{}
+    })});
+    await cdu.onLeftInput[2]();
+    assert.equal(cdu._ofpStatus, 'ID VALID');
+    assert.equal(rte.store.loadUplink, '<LOAD');
+    assert.equal(cdu.simbrief.perfUplinkReady, true);
+    link.exp.Setup.ShowPage(cdu);
+    cdu.inOut = 'TESTUSER';
+    cdu.onLeftInput[1]();
+    await cdu.onRightInput[2]();
+    assert.equal(cdu.screen[6][0], 'USER VALID');
+    assert.equal(account.OPTIONS_SIMBRIEF_ID, '');
+    let hits = 0;
+    cdu.onLeftInput[0] = () => { hits++; };
+    cdu.onEvent('1_BTN_L1');
+    cdu.onEvent('2_BTN_L1');
+    assert.equal(hits, 2);
+    record('SIMBRIEF-CDU', 'F', 'D', 'Timeout, retry, LOAD, alias and both keypads', 'OK');
     const perf = createHarness();
     const f = perf.fmc;
     assert.equal(perf.exp.Position.formatAltitude(35000, 18000), 'FL350');

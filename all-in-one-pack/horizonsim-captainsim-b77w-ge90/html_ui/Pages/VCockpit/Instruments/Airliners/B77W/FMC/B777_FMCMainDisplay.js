@@ -2593,7 +2593,8 @@ class FMCMainDisplay extends BaseAirliners {
     }
     onEvent(_event) {
         if (_event.indexOf("1_BTN_") !== -1 || _event.indexOf("BTN_") !== -1) {
-            let input = _event.replace("1_BTN_", "").replace("BTN_", "");
+            // Captain Sim shares a single CDU gauge between the two physical keypads.
+            let input = _event.replace(/^(?:B777_FMC_)?[12]_BTN_/, "").replace("BTN_", "");
             if (this.onInputAircraftSpecific(input)) {
                 return;
             }
