@@ -38,7 +38,7 @@ class FMCMainDisplay extends BaseAirliners {
         this._routeReservedPercent = 0;
         this.zeroFuelWeight = 0;
         this.zeroFuelWeightMassCenter = 0;
-        this.takeOffTrim = 0;
+        this.takeOffTrim = NaN;
         this._takeOffFlap = -1;
         this.blockFuel = 0;
         this._fuelReserves = NaN;
@@ -1451,35 +1451,27 @@ class FMCMainDisplay extends BaseAirliners {
             [11.33, 9.35, 7.55, 5.94, 4.34, 2.91, 2.20]
         ];
 
-        const interpolate = (xarr, yarr, xpoint) => {
-            const	xa = [...xarr].reverse().find(x => x<=xpoint),
-                    xb = xarr.find(x => x>= xpoint),      
-                    ya = yarr[xarr.indexOf(xa)],      
-                    yb =yarr[xarr.indexOf(xb)]  
-            return yarr[xarr.indexOf(xpoint)] || ya+(xpoint-xa)*(yb-ya)/(xb-xa)
-        }
+        // Both axes include their endpoints. Never extrapolate beyond the available trim data.
+        const weight = this.getWeight(true); // thousands of pounds
+        const cg = this.zeroFuelWeightMassCenter;
+        const table = { 5: flaps5TrimTable, 15: flaps15TrimTable, 20: flaps20TrimTable }[this.getTakeOffFlap()];
+        this.takeOffTrim = NaN;
+        if (!table || !Number.isFinite(weight) || !Number.isFinite(cg) ||
+            weight < grossWeightTrim[0] || weight > grossWeightTrim[grossWeightTrim.length - 1] ||
+            cg < cgTrim[0] || cg > cgTrim[cgTrim.length - 1]) return;
 
-        var cellSelector = 0;
-        for (let i = 0; i < grossWeightTrim.length; i++) {
-            if (grossWeightTrim[i] >= (this.getWeight(true)/1000)){
-                cellSelector = i + 1;
-                break;
-            }  
-        }
-        
+        const interpolate = (axis, value, sample) => {
+            const hi = axis.findIndex(point => point >= value);
+            if (axis[hi] === value) return sample(hi);
+            const fraction = (value - axis[hi - 1]) / (axis[hi] - axis[hi - 1]);
+            const lower = sample(hi - 1);
+            return lower + fraction * (sample(hi) - lower);
+        };
+        const trim = interpolate(grossWeightTrim, weight, row =>
+            interpolate(cgTrim, cg, column => table[row][column]));
+
         // current workaround fro flight model by adding 6 to trim
-        switch(this.getTakeOffFlap()) {
-            case 5:
-                this.takeOffTrim = interpolate(cgTrim, flaps5TrimTable[cellSelector], this.zeroFuelWeightMassCenter) + 6;
-                break;
-            case 15:
-                this.takeOffTrim = interpolate(cgTrim, flaps15TrimTable[cellSelector], this.zeroFuelWeightMassCenter) + 6;
-                break;
-            case 20:
-                this.takeOffTrim = interpolate(cgTrim, flaps20TrimTable[cellSelector], this.zeroFuelWeightMassCenter) + 6;
-                break;
-        }
- 
+        this.takeOffTrim = trim + 6;
     }
     getTakeOffFlap() {
         return this._takeOffFlap;
