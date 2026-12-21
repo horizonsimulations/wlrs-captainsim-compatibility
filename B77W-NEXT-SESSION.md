@@ -1,6 +1,16 @@
-# B77W v0.9.2 pilot checklist
+# B77W v0.9.3 pilot checklist
 
-Community build `18d0a9d` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `23babc1` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+## Cold start and departure retest
+
+1. Before power, check both AP lamps and press F/D. The linked switches should ignore input until PFD circuit power arrives. Check the AP master independently of the lamp.
+2. On external power, check each utility feed and battery amps immediately and after one minute. Try NORMAL MENU, manual ticks, ITEM OVRD and CHKL RESET. Verify PREFLIGHT waits for six items.
+3. Test VOR, OFF and ADF on both bearing selectors. Record the switch side and displayed source. Check the GEAR page for clean CLOSED boxes.
+4. With F/D on, try LNAV and VNAV with no route and again with only MOD. Expect NO ACTIVE ROUTE. With EXEC and missing weight expect PERF/VNAV UNAVAILABLE for VNAV.
+5. With performance entered, confirm arming, takeoff guidance and no ground FLCH. Check LNAV at 50 ft RA when eligible and VNAV at 400 ft above the 100 kt barometric reference. Check GEAR during retraction.
+
+## Shared CDU and uplink
 
 First test UTILS → SIMBRIEF → CHECK (3R). Verify ID VALID or USER VALID, then RTE → LOAD (4L), check MOD and EXEC. Check PERF INIT → ACCEPT and test both physical keypads. On failure record the message, elapsed time and whether LOAD appeared.
 

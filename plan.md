@@ -1,6 +1,16 @@
 # B77W development plan
 
-**Version 0.9.2 · Reworked-AP-Logic · installed aircraft `18d0a9d`**
+**Version 0.9.3 · Reworked-AP-Logic · installed aircraft `23babc1`**
+
+## Cockpit retest for 0.9.3
+
+Verified Community against 23babc1. Rollback copy under MSFS LocalCache in B77W-Backups/Cycle05-20261221-000616/18d0a9d. All five offline suites passed. No live flight yet.
+
+- Ground validation and takeoff references are in 0db7de9 and 68bc5e7. VNAV uses AGL if the 100 kt barometric reference is missing.
+- MCP power and bearing switches are in 8c81ee4. The shared F/D uses circuit 21. PFD self-test completion is separate.
+- GEAR 305330c approximates door transit from leg positions. Brake temperatures and tire pressures remain placeholders.
+- CHKL c0fc150 covers normal checklists. Verify screen hit testing in the CS model. Non-normal procedures and global resets remain unavailable.
+- ELEC 67e294f shows utility feed availability via main buses. Independent load shedding and backup generation remain unmodeled. Capture the duration of any high charging transient.
 
 ## Live testing after Cycle 05A
 
