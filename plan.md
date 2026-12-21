@@ -1,6 +1,15 @@
 # B77W development plan
 
-**Version 0.9.3 · Reworked-AP-Logic · installed aircraft `23babc1`**
+**Version 0.9.4 · Reworked-AP-Logic · installed aircraft `02d6c18`**
+
+## Cycle 06A performance checks
+
+Community and the rollback copy both passed verification against Git, 366 files each. The v0.9.3 backup is in MSFS LocalCache under `B77W-Backups/Cycle06A-20261221-094835/23babc1`. All six offline suites passed, including the AntiGravity performance tests. Live checks are pending in [the pilot checklist](B77W-NEXT-SESSION.md).
+
+- cbb220b and c07ec31 correct trim interpolation and refresh CG after payload shifts. Retain the tested +6 offset until flight data supports a change.
+- 1f31853 derives VREF from LATAM PI.10.20 examples (PDF page 354) by subtracting the 10 kt additive. The 160 to 360 t table also supplies maneuver speeds. Its upper end does not change landing weight limits.
+- c1e09c9 smooths the PFD low speed estimate during slat travel. 8dbb9bb aligns the CDU and managed climb transition with clean maneuver speed and flap limits.
+- c6af9e4 adds offline coverage. Keep the flight model and engine tables unchanged until the pilot reports rotation, retraction and approach behavior.
 
 ## Cockpit retest for 0.9.3
 

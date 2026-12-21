@@ -1,6 +1,13 @@
-# B77W v0.9.3 pilot checklist
+# B77W v0.9.4 pilot checklist
 
-Community build `23babc1` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+Community build `02d6c18` on `Reworked-AP-Logic`. Live checks are pending. See [plan.md](plan.md) for ownership, known limitations and rollback.
+
+## Cycle 06A pilot checks
+
+1. On the ground, record gross weight, CG, flap setting and suggested trim. Shift payload forward or aft at the same total weight. Allow a refresh cycle and check that CG and trim update without clearing the V speeds. Set trim manually.
+2. At rotation, note pitch response and any sustained control pressure. During flap retraction, watch the PFD low speed band for sudden jumps and compare the VNAV speed transition with the CDU. Record any speed restriction or intervention.
+3. At 210 t gross weight, check APPROACH REF for flaps 20, 25 and 30. Expect 154, 144 and 137 kt respectively before any approach additive. For another weight, record the weight and all three values.
+4. On approach, watch the low speed band through initial slat extension. Note any abrupt jump, the flap setting and indicated airspeed.
 
 ## Cold start and departure retest
 
