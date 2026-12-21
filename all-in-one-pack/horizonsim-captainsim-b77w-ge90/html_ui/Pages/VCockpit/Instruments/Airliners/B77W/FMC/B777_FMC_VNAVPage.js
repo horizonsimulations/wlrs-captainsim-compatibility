@@ -124,8 +124,8 @@ class B777_FMC_VNAVPage {
 
         /* LSK 3L  - Speed Transition */
         let spdTransCell = "---";
-        let flapsUPmanueverSpeed = SimVar.GetSimVarValue("L:B777_VREF30", "knots") + 80;
-        let transSpeed = Math.max(flapsUPmanueverSpeed + 20, 250);
+        let flapsUPmanueverSpeed = fmc.getCleanTakeOffSpeed();
+        let transSpeed = fmc.getClimbTransitionSpeed(flapsUPmanueverSpeed);
         let spdRestr = SimVar.GetSimVarValue("L:B777_SPEED_RESTRICTION", "knots");
         let spdRestrAlt = SimVar.GetSimVarValue("L:B777_SPEED_RESTRICTION_ALT", "feet");
         if (isFinite(transSpeed)) {

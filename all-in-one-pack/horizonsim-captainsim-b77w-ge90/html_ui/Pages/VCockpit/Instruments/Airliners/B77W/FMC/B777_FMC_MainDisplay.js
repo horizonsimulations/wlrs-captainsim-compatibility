@@ -638,16 +638,16 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         return this.publishTakeoffSpeeds(2);
     }
     getFlapTakeOffSpeed() {
-        let dWeight = (this.getWeight(true) - 200) / (528 - 200);
-        return 119 + 53 * dWeight;
+        return this.getCleanTakeOffSpeed() - 40;
     }
     getSlatTakeOffSpeed() {
-        let dWeight = (this.getWeight(true) - 200) / (528 - 200);
-        return 119 + 58 * dWeight;
+        return this.getCleanTakeOffSpeed() - 20;
     }
     getCleanTakeOffSpeed() {
-        let dWeight = (this.getWeight(true) - 200) / (528 - 200);
-        return 121 + 56 * dWeight;
+        return this.getCleanApproachSpeed();
+    }
+    getClimbTransitionSpeed(cleanSpeed = this.getCleanTakeOffSpeed()) {
+        return Math.max(cleanSpeed, 250);
     }
 
 
@@ -670,7 +670,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         let alt = Simplane.getAltitude();
         let speedTrans = 10000; //revise here
         let speed = flapLimitSpeed - 5;
-        let flapsUPmanueverSpeed = SimVar.GetSimVarValue("L:B777_VREF30", "knots") + 80;
+        let flapsUPmanueverSpeed = this.getCleanTakeOffSpeed();
         let speedRestr = SimVar.GetSimVarValue("L:B777_SPEED_RESTRICTION", "knots");
         let speedRestrAlt = SimVar.GetSimVarValue("L:B777_SPEED_RESTRICTION_ALT", "feet");
         let clbMode = SimVar.GetSimVarValue("L:B777_VNAV_CLB_MODE", "Enum");
@@ -680,16 +680,13 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         let isSpeedIntervention = SimVar.GetSimVarValue("L:AP_SPEED_INTERVENTION_ACTIVE", "number");
         //When flaps 1 - commands UP + 20 or speed transition, whichever higher 
         if (flapsHandleIndex <= 1 && alt <= speedTrans) {
-            speed = Math.max(flapsUPmanueverSpeed, 250);
+            speed = this.getClimbTransitionSpeed(flapsUPmanueverSpeed);
         }
         //ECON SPEED Above 10000 commands lowest of UP + 100, 355kts or Cruise Mach
         if ((flapsHandleIndex <= 1 && alt > speedTrans) || _cduPageEconRequest) {
             speed = Math.min(flapsUPmanueverSpeed + 100, 355, machCross);
             if (_cduPageEconRequest) {
                 return speed;
-            }
-            if (speed < machCross && machMode && !isSpeedIntervention) {
-                this.managedMachOff();
             }
         }
         if (clbMode == 2) {
@@ -699,20 +696,23 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             }
             return speed;
         }
-        if (speed >= machCross) {
-            if (!machMode) {
-                this.managedMachOn();
-            }
+        // The transition is a clean target. Respect the installed flap limit until retraction.
+        if (flapsHandleIndex === 1 && Number.isFinite(flapLimitSpeed) && flapLimitSpeed > 5) {
+            speed = Math.min(speed, flapLimitSpeed - 5);
         }
-        if (alt < speedRestrAlt && speedRestrAlt !== 0) {
+        if (alt < speedRestrAlt && speedRestrAlt !== 0 && speedRestr > 0) {
             speed = Math.min(speed, speedRestr);
+        }
+        if (!isSpeedIntervention && Number.isFinite(machCross) && machCross > 0) {
+            if (speed >= machCross && !machMode) this.managedMachOn();
+            else if (speed < machCross && machMode) this.managedMachOff();
         }
         return speed;
     }
 
     /* Returns VNAV cruise speed target in accordance with active VNAV mode. REVISE HERE*/
     getCrzManagedSpeed(cduSpeedRequest) {
-        let flapsUPmanueverSpeed = SimVar.GetSimVarValue("L:B777_VREF30", "knots") + 80;
+        let flapsUPmanueverSpeed = this.getCleanTakeOffSpeed();
         let mach = this.getCrzMach();
         let machlimit = SimVar.GetGameVarValue("FROM MACH TO KIAS", "number", mach);
         let machMode = Simplane.getAutoPilotMachModeActive();
