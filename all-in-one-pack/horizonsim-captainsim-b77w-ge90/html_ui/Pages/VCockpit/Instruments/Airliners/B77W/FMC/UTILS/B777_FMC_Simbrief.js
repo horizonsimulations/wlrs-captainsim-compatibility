@@ -10,8 +10,8 @@ class FMC_Utils_Simbrief {
             [`[${simbriefId}]`, ``],
             ["SIMBRIEF USERNAME", ""],
             [`[${simbriefUser}]`, ""],
-            ["", ""],
-            ["", ""],
+            ["STATUS", ""],
+            [fmc._ofpStatus || "UNCHECKED", "CHECK>"],
             ["", ""],
             ["", ""],
             ["", ""],
@@ -20,22 +20,35 @@ class FMC_Utils_Simbrief {
             ["<UTILS", ""]
         ]);
         
+        const setAccount = useId => {
+            const value = String(fmc.inOut || "").trim();
+            fmc.clearUserInput();
+            if (!value) return;
+            const clear = value === FMCMainDisplay.clrValue || value === "DELETE";
+            if (!clear && useId && !/^\d{1,7}$/.test(value)) {
+                fmc.showErrorMessage("CHECK PILOT ID");
+                return;
+            }
+            WTDataStore.set(useId ? "OPTIONS_SIMBRIEF_ID" : "OPTIONS_SIMBRIEF_USER", clear ? "" : value);
+            if (!clear) WTDataStore.set(useId ? "OPTIONS_SIMBRIEF_USER" : "OPTIONS_SIMBRIEF_ID", "");
+            fmc._ofpRequest = undefined;
+            fmc._ofpStatus = "";
+            fmc.simbrief.rteUplinkReady = false;
+            fmc.simbrief.perfUplinkReady = false;
+            FMC_Utils_Simbrief.ShowPage(fmc);
+        };
         /* LSK1 */
-        fmc.onLeftInput[0] = () => {
-            let value = fmc.inOut;
-            fmc.clearUserInput();
-            WTDataStore.set("OPTIONS_SIMBRIEF_ID", value);
-            FMC_Utils_Simbrief.ShowPage(fmc);
-        }
-
+        fmc.onLeftInput[0] = () => setAccount(true);
         /* LSK2 */
-        fmc.onLeftInput[1] = () => {
-            let value = fmc.inOut;
-            fmc.clearUserInput();
-            WTDataStore.set("OPTIONS_SIMBRIEF_USER", value);
+        fmc.onLeftInput[1] = () => setAccount(false);
+        fmc.onRightInput[2] = async () => {
+            if (fmc._ofpRequest) return;
+            const pending = getSimBriefPlan(fmc);
             FMC_Utils_Simbrief.ShowPage(fmc);
-      }
-        
+            const check = fmc.onRightInput[2];
+            await pending;
+            if (fmc.onRightInput[2] === check) FMC_Utils_Simbrief.ShowPage(fmc);
+        };
 
         /* LSK6 */
         fmc.onLeftInput[5] = () => {

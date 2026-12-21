@@ -126,30 +126,38 @@ const getATIS = async (icao, lines, type, store, updateView) => {
     GETS SIMBIREF OFP AND SAVES DATA TO FMC MEMORY
 */
 const getSimBriefPlan = async (fmc, store, updateView) => {
-    const userid = WTDataStore.get("OPTIONS_SIMBRIEF_ID", "").trim();
-    const username = WTDataStore.get("OPTIONS_SIMBRIEF_USER", "").trim();
-    if (!userid && !username) {
-        fmc.showErrorMessage("NO SIMBRIEF ID/USERNAME");
-        return;
-    }
-    
+    const userid = String(WTDataStore.get("OPTIONS_SIMBRIEF_ID", "") || "").trim();
+    const username = String(WTDataStore.get("OPTIONS_SIMBRIEF_USER", "") || "").trim();
+    const account = username ? "USER:" + username : "ID:" + userid;
+    if (fmc._ofpRequest && fmc._ofpRequest.account === account) return fmc._ofpRequest.promise;
+    const request = { account };
+    fmc._ofpRequest = request;
+    fmc._ofpStatus = "CHECKING";
+    fmc.simbrief.rteUplinkReady = false;
+    fmc.simbrief.perfUplinkReady = false;
+
     const handleData = (data) => {
+        if (request !== fmc._ofpRequest) return;
+        if (!data || !data.origin || !data.destination || !data.origin.icao_code || !data.destination.icao_code ||
+            !data.general || !data.aircraft || !data.params || !data.fuel || !data.weights || !data.times) {
+            throw new Error("NO OFP");
+        }
         const plan = {};
         const fixes = data.navlog && data.navlog.fix;
         const alternate = Array.isArray(data.alternate) ? data.alternate[0] : data.alternate;
         plan["aircraftICAO"] = data.aircraft.icaocode;
         plan["aircraftBaseType"] = data.aircraft.base_type;
         plan["units"] = data.params.units;
-        plan["route"] = data.general.route;
-        plan["cruiseAltitude"] = data.general.initial_altitude;
+        plan["route"] = String(data.general.route || "");
+        plan["cruiseAltitude"] = String(data.general.initial_altitude || "");
         plan["originIcao"] = data.origin.icao_code;
         plan["destinationIcao"] = data.destination.icao_code;
         plan["originPlanRwy"] = data.origin.plan_rwy;
         plan["destinationPlanRwy"] = data.destination.plan_rwy;
         plan["blockFuel"] = data.fuel.plan_ramp;
         plan["estZfw"] = data.weights.est_zfw;
-        plan["costIndex"] = data.general.costindex;
-        plan["navlog"] = fixes ? [].concat(fixes) : [];
+        plan["costIndex"] = data.general.costindex == null ? "" : String(data.general.costindex);
+        plan["navlog"] = fixes ? [].concat(fixes).filter(fix => fix && fix.ident) : [];
         plan["icao_airline"] = typeof data.general.icao_airline === 'string' ? data.general.icao_airline : "";
         plan["flight_number"] = data.general.flight_number;
         plan["alternateIcao"] = (alternate || {}).icao_code; // under work, this can be multiple alternates
@@ -181,21 +189,33 @@ const getSimBriefPlan = async (fmc, store, updateView) => {
 
         plan.rteUplinkReady = true;
         plan.perfUplinkReady = true;
+        fmc._ofpStatus = username ? "USER VALID" : "ID VALID";
         return Object.assign(fmc.simbrief, plan);
     };
 
     const handleError = (_err) => {
         // wrong pilot id is the most obvious error here, so lets show that
-        fmc.showErrorMessage(_err && _err.status === 400 ? "WRONG PILOT ID" : "UNABLE TO LOAD CLEARANCE");
-        fmc.simbrief.rteUplinkReady = false;
-        fmc.simbrief.perfUplinkReady = false;
-        if (updateView) updateView();
+        if (request !== fmc._ofpRequest) return;
+        const status = _err && _err.status;
+        const reason = _err && _err.message;
+        const message = reason === "TIMEOUT" ? "SIMBRIEF TIMEOUT" :
+            reason === "NO OFP" || status === 404 ? "NO OFP FOUND" :
+            reason === "NO ACCOUNT" ? "ENTER ID OR USER" :
+            reason === "BAD ID" || status === 400 ? (username ? "CHECK USERNAME" : "CHECK PILOT ID") :
+            status ? "SIMBRIEF HTTP " + status : "SIMBRIEF UNAVAILABLE";
+        fmc._ofpStatus = message;
+        fmc.showErrorMessage(message);
     };
 
-    if (username) {
-        return SimBriefApi.getFltPlanUsername(username).then(handleData).catch(handleError);
-    } else {
-        return SimBriefApi.getFltPlanUserID(userid).then(handleData).catch(handleError);
+    request.promise = Promise.resolve().then(() => {
+        if (!userid && !username) throw new Error("NO ACCOUNT");
+        if (!username && !/^\d{1,7}$/.test(userid)) throw new Error("BAD ID");
+        return username ? SimBriefApi.getFltPlanUsername(username) : SimBriefApi.getFltPlanUserID(userid);
+    }).then(handleData).catch(handleError);
+    try {
+        return await request.promise;
+    } finally {
+        if (request === fmc._ofpRequest) fmc._ofpRequest = undefined;
     }
 
     // Define the findRunway function
@@ -359,7 +379,8 @@ const getFplnFromSimBrief = async (fmc) => {
         console.log("UPDATE ROUTE");
         let idx = 0;
 
-        const addWaypoint = async () => {
+        const addWaypoint = () => insertNext().catch(cancelImport);
+        const insertNext = async () => {
             if (idx >= routeArr.length - 1) {
                 // DONE
                 fmc.stageGroundDeparture();
@@ -370,6 +391,7 @@ const getFplnFromSimBrief = async (fmc) => {
                     fmc.setMsg("PARTIAL ROUTE 1 UPLINK");
                 }
                 FMCRoutePage.ShowPage1(fmc);
+                if (!partial) fmc.setMsg("ROUTE LOADED - CHECK MOD");
                 return;
             }
             let icao = routeArr[idx];
@@ -405,9 +427,9 @@ const getFplnFromSimBrief = async (fmc) => {
                         if (res) {
                             addWaypoint();
                         } else {
-                            fmc.flightPlanManager.resumeSync();
                             fmc.setMsg("ERROR WPT " + icao);
                             partial = true;
+                            addWaypoint();
                         }
                     }, fixCoords.get(icao));
                 }
@@ -418,8 +440,8 @@ const getFplnFromSimBrief = async (fmc) => {
 
                 // try preloading data like tscharlii seems to do
                 const lastWaypoint = fmc.flightPlanManager.getWaypoints()[fmc.flightPlanManager.getEnRouteWaypointsLastIndex()];
-                if (lastWaypoint.infos instanceof WayPointInfo) {
-                    lastWaypoint.infos.UpdateAirway(icao).then(() => {
+                if (lastWaypoint && lastWaypoint.infos instanceof WayPointInfo) {
+                    return lastWaypoint.infos.UpdateAirway(icao).then(() => {
                         const airway = lastWaypoint.infos.airways.find((a) => {
                             return a.name === icao;
                         });
@@ -427,12 +449,11 @@ const getFplnFromSimBrief = async (fmc) => {
                             // Load the fixes of the selected airway and their infos.airways
                             // set the outgoing airway of the last enroute or departure waypoint of the flightplan
                             lastWaypoint.infos.airwayOut = airway.name;
-                            FMCRoutePage.insertWaypointsAlongAirway(fmc, exitWpt, wptIndex - 1, icao, (res) => {
+                            return FMCRoutePage.insertWaypointsAlongAirway(fmc, exitWpt, wptIndex - 1, icao, (res) => {
                                 idx++;
                                 if (res) {
                                     addWaypoint();
                                 } else {
-                                    fmc.flightPlanManager.resumeSync();
                                     fmc.setMsg("ERROR AIRWAY " + icao);
                                     partial = true;
                                     addWaypoint();
@@ -445,6 +466,10 @@ const getFplnFromSimBrief = async (fmc) => {
                             addWaypoint();
                         }
                     });
+                } else {
+                    partial = true;
+                    routeArr.splice(idx, 0, "DCT");
+                    addWaypoint();
                 }
             }
         };

@@ -93,7 +93,7 @@ class FMCPerfInitPage {
                 store.dataLink = "REQUEST";
                 store.stepSizeLabel = "STEP SIZE";
                 store.perfUplinkHeader = "";
-                store.requestData = "<SEND";
+                store.requestData = fmc._ofpRequest ? " SENDING" : "<SEND";
                 stepSizeCell = stepSize;              
             }
 
@@ -133,27 +133,21 @@ class FMCPerfInitPage {
                 REQUEST DATA
                 REJECT DATA
             */    
-            fmc.onLeftInput[4] = () => {
+            fmc.onLeftInput[4] = async () => {
+                if (fmc._ofpRequest) return;
+                const handler = fmc.onLeftInput[4];
                 if (!fmc.simbrief.perfUplinkReady) {
-                    store.requestData = "\xa0SENDING";
+                    store.requestData = " SENDING";
                     updateView();
-                    const getInfo = async () => {
-                        return getSimBriefPlan(fmc, store, updateView);
-                    };
-
-                    getInfo()
-                        .then(() => {
-                            setTimeout(
-                                function() {
-                                    store.requestData = "<SEND";
-                                    updateView();
-                                }, fmc.getUplinkDelay()
-                            );
-                    });
+                    try {
+                        await getSimBriefPlan(fmc);
+                    } catch (error) {
+                        fmc.showErrorMessage("SIMBRIEF REQUEST ERROR");
+                    }
                 } else {
                     fmc.simbrief.perfUplinkReady = false;
-                    updateView();
                 }
+                if (fmc.onLeftInput[4] === handler) FMCPerfInitPage.ShowPage1(fmc);
             };
 
             /*

@@ -72,6 +72,8 @@ class FMCRoutePage {
             // console.log("active wpt changed");
         }
 
+        if (this.rteUplinkReady !== !!this._fmc.simbrief.rteUplinkReady ||
+            (this.store.requestData === " SENDING") !== !!this._fmc._ofpRequest) this._isDirty = true;
         if (this._isDirty || forceUpdate) {
             this.invalidate();
         }
@@ -179,6 +181,8 @@ class FMCRoutePage {
     }
 
     renderMainPage() {
+        this.rteUplinkReady = !!this._fmc.simbrief.rteUplinkReady;
+        this.store.requestData = this._fmc._ofpRequest ? " SENDING" : "<SEND";
         if (this.rteUplinkReady) {
             this.store.uplinkSeparator = " ----- ROUTE UPLINK ----- ";
             this.store.loadUplink = "<LOAD";
@@ -266,23 +270,23 @@ class FMCRoutePage {
             3L
             REQUEST DATA
             */
-            this._fmc.onLeftInput[2] = () => {
-                if (this.store.requestData === "\xa0SENDING") return;
-                this.rteUplinkReady = false;
-                this.store.requestData = "\xa0SENDING";
-                this.update(true);
-                getSimBriefPlan(this._fmc).then(result => {
-                    setTimeout(() => {
-                        this.store.requestData = "<SEND";
-                        if (result) {
-                            this.rteUplinkReady = true;
-                            this._fmc.setMsg("ROUTE 1 UPLINK READY");
-                            Coherent.call("PLAY_INSTRUMENT_SOUND", "uplink_chime");
-                        }
-                        this.update(true);
-                    }, this._fmc.getInsertDelay());
-                });
-
+            this._fmc.onLeftInput[2] = async () => {
+                const fmc = this._fmc;
+                if (fmc._ofpRequest) return;
+                const handler = fmc.onLeftInput[2];
+                try {
+                    const pending = getSimBriefPlan(fmc);
+                    this.renderMainPage();
+                    const result = await pending;
+                    if (result) {
+                        fmc.setMsg("ROUTE 1 UPLINK READY");
+                        Coherent.call("PLAY_INSTRUMENT_SOUND", "uplink_chime");
+                    }
+                } catch (error) {
+                    fmc.showErrorMessage("SIMBRIEF REQUEST ERROR");
+                } finally {
+                    if (fmc.onLeftInput[2] === handler) this.renderMainPage();
+                }
             };
 
             /*
@@ -295,8 +299,12 @@ class FMCRoutePage {
                     this.store.uplinkSeparator = "";
                     this.store.loadUplink = "";
                     this.store.purgeUplink = "";
-                    getFplnFromSimBrief(this._fmc);
-                    setTimeout(() => this.update(true), this._fmc.getInsertDelay());
+                    this._fmc.simbrief.rteUplinkReady = false;
+                    this.renderMainPage();
+                    getFplnFromSimBrief(this._fmc).catch(() => {
+                        this._fmc.flightPlanManager.resumeSync();
+                        this._fmc.setMsg("ROUTE UPLINK FAILED");
+                    });
                 }
             };
             this._fmc.onRightInput[3] = () => {
@@ -310,7 +318,7 @@ class FMCRoutePage {
                 this.update(true);
             };
 
-            if (this._fmc.flightPlanManager.getCurrentFlightPlan().findSegmentByWaypointIndex(this._rows[0].fpIdx) !== SegmentType.Departure) {
+            if (this._rows[0] && this._fmc.flightPlanManager.getCurrentFlightPlan().findSegmentByWaypointIndex(this._rows[0].fpIdx) !== SegmentType.Departure) {
                 this.bindRowEvents(3);
             }
 
@@ -549,10 +557,11 @@ class FMCRoutePage {
                             const count = Math.abs(lastIndex - firstIndex);
                             for (let i = 1; i < count + 1; i++) { // 9 -> 6
                                 const syncInsertWaypointByIcao = async (icao, idx) => {
-                                    return new Promise(resolve => {
+                                    return new Promise((resolve, reject) => {
                                         console.log("add icao:" + icao + " @ " + idx);
                                         fmc.flightPlanManager.addWaypoint(icao, idx, () => {
                                             const waypoint = fmc.flightPlanManager.getWaypoint(idx);
+                                            if (!waypoint || !waypoint.infos) return reject(new Error("Missing airway fix"));
                                             waypoint.infos.UpdateAirway(airwayName).then(() => {
                                                 waypoint.infos.airwayIn = airwayName;
                                                 if (i < count) {
@@ -560,7 +569,7 @@ class FMCRoutePage {
                                                 }
                                                 console.log("icao:" + icao + " added");
                                                 resolve();
-                                            });
+                                            }).catch(reject);
                                         });
                                     });
                                 };
