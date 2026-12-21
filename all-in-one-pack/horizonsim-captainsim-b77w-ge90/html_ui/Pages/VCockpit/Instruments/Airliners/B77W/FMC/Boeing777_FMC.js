@@ -102,11 +102,30 @@ class Boeing_FMC extends FMCMainDisplay {
             this._takeOffFlap = flapAngles[flapIndex];
         }
     }
+    groundNavReady(vertical) {
+        if (!Simplane.getIsGrounded()) return true;
+        // Only the executed route may supply takeoff guidance. MOD is plan 1.
+        const plan = this.flightPlanManager && this.flightPlanManager.getFlightPlan(0);
+        if (!plan || !plan.originAirfield || !plan.destinationAirfield || plan.waypoints.length < 2) {
+            this.showErrorMessage("NO ACTIVE ROUTE");
+            return false;
+        }
+        if (vertical) {
+            const weight = this.getWeight();
+            if (!Number.isFinite(weight) || weight <= 0 || !(this.zeroFuelWeight > 0)) {
+                this.showErrorMessage("PERF/VNAV UNAVAILABLE");
+                return false;
+            }
+        }
+        return true;
+    }
     onEvent(_event) {
         super.onEvent(_event);
         console.log("B777_FMC_MainDisplay onEvent " + _event);
         if (_event.indexOf("AP_LNAV") != -1) {
-            this._navModeSelector.onNavChangedEvent('NAV_PRESSED');
+            if (SimVar.GetSimVarValue("L:AP_LNAV_ARMED", "bool") || this.groundNavReady(false)) {
+                this._navModeSelector.onNavChangedEvent('NAV_PRESSED');
+            }
         }
         else if (_event.indexOf("AP_HEADING_HOLD") != -1) {
             this._navModeSelector.onNavChangedEvent('HDG_HOLD_PRESSED');
@@ -146,7 +165,7 @@ class Boeing_FMC extends FMCMainDisplay {
             }
             else if (Number.isFinite(altitude) && !this._navModeSelector.isVNAVOn) {
                 if (altitude < 400 || Simplane.getIsGrounded()) {
-                    if (!this.pendingVNAVBlocked()) {
+                    if (!this.pendingVNAVBlocked() && this.groundNavReady(true)) {
                         this._pendingVNAVActivation = true;
                         SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 1);
                     }

@@ -269,6 +269,10 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         const apPrefix = "B777_AP_";
         if (args[0].startsWith(apPrefix)) {
             const event = args[0].substring(apPrefix.length);
+            if (event === "NAV_PRESSED") {
+                this.onEvent("AP_LNAV");
+                return;
+            }
             if (event === "VNAV_PRESSED" || event === "FLC_PRESSED") {
                 this.onEvent(event === "VNAV_PRESSED" ? "AP_VNAV" : "AP_FLCH");
                 return;

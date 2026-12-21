@@ -44,6 +44,8 @@ function setup() {
     });
     const stub = { update() {} };
     const display = Object.assign(Object.create(FMC.prototype), {
+        flightPlanManager: { getFlightPlan: index => index === 0 && ({ originAirfield: {}, destinationAirfield: {}, waypoints: [{}, {}] }) },
+        zeroFuelWeight: 220, getWeight: () => 280,
         _vnav: stub, _lnav: stub, _currentVerticalAutopilot: stub,
         setAPManagedSpeed() {}, getClbManagedSpeed: () => 250, getTakeOffManagedSpeed: () => 165,
         _lastUpdateAPTime: 0, updateAutopilotCooldown: -1, _apCooldown: 500,
@@ -55,6 +57,22 @@ function setup() {
     return { sim, vars, writes, display, selector, tick, hits };
 }
 
+{
+    const { display, sim, tick } = setup();
+    tick(1);
+    const valid = display.flightPlanManager.getFlightPlan(0);
+    display.showErrorMessage = message => { sim.error = message; };
+    display.flightPlanManager.getFlightPlan = index => index === 1 ? valid : undefined;
+    display.onInteractionEvent(['B777_AP_NAV_PRESSED']);
+    assert.equal(sim.error, 'NO ACTIVE ROUTE');
+    display.onEvent('AP_VNAV');
+    assert(!display.getIsVNAVArmed());
+    display.flightPlanManager.getFlightPlan = () => valid;
+    display.zeroFuelWeight = NaN;
+    display.onEvent('AP_VNAV');
+    assert.equal(sim.error, 'PERF/VNAV UNAVAILABLE');
+    assert(!display.getIsVNAVArmed());
+}
 const flc = 'K:FLIGHT_LEVEL_CHANGE_ON';
 for (const vs of [0, 900, 901, 3200]) {
     const { sim, display, hits, selector, vars, tick } = setup();
