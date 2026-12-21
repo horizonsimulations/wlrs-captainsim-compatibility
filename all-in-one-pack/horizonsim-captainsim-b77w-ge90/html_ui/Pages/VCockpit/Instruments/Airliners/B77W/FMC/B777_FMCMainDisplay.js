@@ -2373,7 +2373,9 @@ class FMCMainDisplay extends BaseAirliners {
     departureElevationFeet() {
         const origin = this.flightPlanManager.getOrigin();
         if (!origin) return NaN;
-        const plan = this.flightPlanManager.getCurrentFlightPlan();
+        const manager = this.flightPlanManager;
+        const plan = typeof manager.getCurrentFlightPlan === "function"
+            ? manager.getCurrentFlightPlan() : manager.getFlightPlan(0);
         const runway = plan && this.runwayElevationFeet(plan, true);
         // A zero waypoint altitude can be an unpopulated WT field at an elevated airport.
         if (Number.isFinite(origin.altitudeinFP) && (origin.altitudeinFP !== 0 || runway === -1)) {
