@@ -355,7 +355,7 @@ class Boeing_FMC extends FMCMainDisplay {
         return 106;
     }
     getTakeOffManagedSpeed() {
-        if (this.v2Speed) {
+        if (Number.isFinite(this.v2Speed) && this.v2Speed > 0) {
             return this.v2Speed + 25;
         }
         let takeoffSpeed = Simplane.getAutoPilotAirspeedHoldValue();

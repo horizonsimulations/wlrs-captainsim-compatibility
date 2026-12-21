@@ -1048,12 +1048,11 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         return this._thrustTakeOffTemp;
     }
     setThrustTakeOffTemp(s) {
-        let v = parseFloat(s);
+        let v = /^-?\d+(?:\.\d+)?$/.test(s) ? Number(s) : NaN;
         if (isFinite(v)) {
             let oat = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
-            if (v >= oat && v < 80) {
+            if (v >= oat && v < 80 && Number.isFinite(this.getThrustTakeOffLimit(v))) {
                 this._thrustTakeOffTemp = v;
-                this.getThrustTakeOffLimit();
                 return true;
             }
             this.showErrorMessage("OUT OF RANGE");
@@ -1062,11 +1061,12 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         this.showErrorMessage(this.defaultInputErrorMessage);
         return false;
     }
-    getThrustTakeOffLimit() {
+    getThrustTakeOffLimit(temperature = this.getThrustTakeOffTemp()) {
         let airport = this.flightPlanManager.getOrigin();
         if (airport) {
-            let altitude = airport.infos.coordinates.alt;
-            let n1 = this.getTakeOffThrustN1(this.getThrustTakeOffTemp(), altitude) - this.getThrustTakeOffMode() * 10;
+            const altitude = airport.infos && airport.infos.coordinates && airport.infos.coordinates.alt;
+            if (!Number.isFinite(altitude) || !Number.isFinite(temperature)) return NaN;
+            let n1 = this.getTakeOffThrustN1(temperature, altitude) - this.getThrustTakeOffMode() * 10;
             return n1;
         } else {
             return 99;
@@ -1075,8 +1075,15 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
     getThrustClimbLimit() {
         let altitude = Simplane.getAltitude();
         let temperature = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "celsius");
+        if (!Number.isFinite(altitude) || !Number.isFinite(temperature)) return NaN;
         let n1 = this.getClimbThrustN1(temperature, altitude) - this.getThrustCLBMode() * 8.6;
         return n1;
+    }
+    publishThrustLimit(limit) {
+        // An unavailable table cell must leave the last simulator limit intact.
+        if (Number.isFinite(limit) && limit > 0) {
+            SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", limit);
+        }
     }
     updateAutopilot() {
         let now = performance.now();
@@ -1105,7 +1112,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             this._previousApMasterStatus = currentApMasterStatus;
             if (this.currentFlightPhase <= FlightPhase.FLIGHT_PHASE_TAKEOFF) {
                 let n1 = this.getThrustTakeOffLimit() / 100;
-                SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
+                this.publishThrustLimit(n1);
             }
             if (!this._navModeSelector) {
                 this._navModeSelector = new B777RSNavModeSelector(this.flightPlanManager, this);
@@ -1223,12 +1230,12 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     let n1 = 99;
                     if (alt < thrRedAlt) {
                         n1 = this.getThrustTakeOffLimit() / 100;
-                        SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
+                        this.publishThrustLimit(n1);
                     }  
                     else {
                         n1 = this.getThrustClimbLimit() / 100;
                         speed = this.getClbManagedSpeed();
-                        SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
+                        this.publishThrustLimit(n1);
                     }
                 }
             }
@@ -1244,7 +1251,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     else {
                         n1 = this.getThrustClimbLimit() / 100;
                     }
-                    SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
+                    this.publishThrustLimit(n1);
                 }
             }
             else if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_CRUISE) {
@@ -1259,7 +1266,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     else {
                         n1 = this.getThrustClimbLimit() / 100;
                     }
-                    SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", n1);
+                    this.publishThrustLimit(n1);
                 }
             }
             else if (this.currentFlightPhase === FlightPhase.FLIGHT_PHASE_DESCENT) {
@@ -1311,7 +1318,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         if (Simplane.getIsGrounded()) return;
         let vSpeed = Simplane.getVerticalSpeed();
         if (vSpeed > 900) {
-            if (!this.togaSpeedSet && this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.TO) {
+            if (!this.togaSpeedSet && Number.isFinite(this.v2Speed) && this.v2Speed > 0 &&
+                this._navModeSelector.currentVerticalActiveState === VerticalNavModeState.TO) {
                 Coherent.call("AP_SPD_VAR_SET", 1, this.v2Speed + 10);
                 this.togaSpeedSet = true;
             }
