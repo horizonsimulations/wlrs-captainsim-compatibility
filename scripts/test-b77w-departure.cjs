@@ -21,7 +21,7 @@ function record(id, group, cls, expected, actual, extra = {}) {
     results.push({ id, group, cls, expected, actual, ...extra });
 }
 
-function createHarness() {
+function createHarness(skipScript = "") {
     const reads = [];
     const writes = [];
     const timers = [];
@@ -229,6 +229,7 @@ function createHarness() {
         EICAS_DIR + 'Boeing777_Common.js',
         'B77W_HorizonSim/HorizonSimConnection.js'
     ]) {
+        if (file === skipScript) continue;
         vm.runInContext(fs.readFileSync(path.join(PAGES, file), 'utf8'), ctx, { filename: file });
     }
 
@@ -243,7 +244,7 @@ function createHarness() {
         V: VerticalNavModeState,
         L: LateralNavModeState,
         AT: AutoThrottleModeState,
-        getFplnFromSimBrief
+        getFplnFromSimBrief: typeof getFplnFromSimBrief === 'function' ? getFplnFromSimBrief : undefined
     })`, ctx);
 
     const makeAirport = (icao, elevFt, lat = 0, long = 0, rwyElemsFt = null) => {
@@ -982,6 +983,20 @@ function runEdgeCases() {
 }
 
 (async () => {
+    for (const [file, status] of [
+        ['B77W_HorizonSim/HorizonSimConnection.js', 'LINK NOT LOADED'],
+        ['B77W_Api/SimbriefApiB77W.js', 'API NOT LOADED']
+    ]) {
+        const missing = createHarness(file);
+        const unit = missing.fmc;
+        missing.ctx.WTDataStore = { get: key => key === 'OPTIONS_SIMBRIEF_ID' ? '12345' : '' };
+        unit.setTemplate = rows => { unit.screen = rows; };
+        missing.exp.Setup.ShowPage(unit);
+        unit.onEvent('B777_FMC_1_BTN_R3');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(unit.screen[6][0], status);
+        assert.equal(unit._ofpRequest, undefined);
+    }
     const link = createHarness();
     const account = {};
     link.ctx.WTDataStore = { get: (k, fallback) => account[k] || fallback, set: (k,v) => account[k] = v };
@@ -992,10 +1007,14 @@ function runEdgeCases() {
     cdu.inOut = '12345';
     cdu.onLeftInput[0]();
     link.ctx.fetch = () => new Promise(() => {});
-    const check = cdu.onRightInput[2]();
+    cdu.onEvent('1_BTN_R3');
+    assert.equal(cdu.screen[6][0], 'CHECKING');
+    const firstRequest = cdu._ofpRequest;
+    cdu.onEvent('2_BTN_R3');
+    assert.equal(cdu._ofpRequest, firstRequest);
     await new Promise(resolve => setImmediate(resolve));
     link.flushTimers();
-    await check;
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(cdu.screen[6][0], 'SIMBRIEF TIMEOUT');
     const rte = new link.exp.RoutePage(cdu);
     rte.bindEvents();
@@ -1003,19 +1022,27 @@ function runEdgeCases() {
     await cdu.onLeftInput[2]();
     assert.equal(cdu._ofpStatus, 'CHECK PILOT ID');
     assert.equal(rte.store.requestData, '<SEND');
+    const fixes = [{ident: 'FIX01', pos_lat: '39.5', pos_long: '-105.5'}];
+    let navlog = fixes;
     link.ctx.fetch = async () => ({ok:true, json:async () => ({
+        navlog,
         origin:{icao_code:'KDEN'}, destination:{icao_code:'KSFO'}, general:{route:'DCT',initial_altitude:34000,costindex:0},
         params:{},aircraft:{},fuel:{},weights:{},times:{}
     })});
     await cdu.onLeftInput[2]();
     assert.equal(cdu._ofpStatus, 'ID VALID');
+    assert.equal(cdu.simbrief.navlog.length, 1, 'json=v2 navlog array');
+    assert.equal(cdu.simbrief.navlog[0].pos_long, '-105.5');
+    navlog = { fix: fixes };
     assert.equal(rte.store.loadUplink, '<LOAD');
     assert.equal(cdu.simbrief.perfUplinkReady, true);
     link.exp.Setup.ShowPage(cdu);
     cdu.inOut = 'TESTUSER';
     cdu.onLeftInput[1]();
-    await cdu.onRightInput[2]();
+    cdu.onEvent('B777_FMC_2_BTN_R3');
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(cdu.screen[6][0], 'USER VALID');
+    assert.equal(cdu.simbrief.navlog[0].ident, 'FIX01', 'legacy navlog.fix wrapper');
     assert.equal(account.OPTIONS_SIMBRIEF_ID, '');
     let hits = 0;
     cdu.onLeftInput[0] = () => { hits++; };

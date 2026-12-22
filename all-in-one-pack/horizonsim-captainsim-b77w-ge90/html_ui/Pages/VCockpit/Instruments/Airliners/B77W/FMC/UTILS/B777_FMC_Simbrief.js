@@ -42,12 +42,23 @@ class FMC_Utils_Simbrief {
         /* LSK2 */
         fmc.onLeftInput[1] = () => setAccount(false);
         fmc.onRightInput[2] = async () => {
-            if (fmc._ofpRequest) return;
-            const pending = getSimBriefPlan(fmc);
-            FMC_Utils_Simbrief.ShowPage(fmc);
-            const check = fmc.onRightInput[2];
-            await pending;
-            if (fmc.onRightInput[2] === check) FMC_Utils_Simbrief.ShowPage(fmc);
+            if (typeof getSimBriefPlan !== "function") {
+                fmc._ofpStatus = "LINK NOT LOADED";
+                FMC_Utils_Simbrief.ShowPage(fmc);
+                return;
+            }
+            // Join a request started on RTE or PERF and show its result here.
+            let check = fmc.onRightInput[2];
+            try {
+                const pending = getSimBriefPlan(fmc);
+                FMC_Utils_Simbrief.ShowPage(fmc);
+                check = fmc.onRightInput[2];
+                await pending;
+            } catch (error) {
+                if (fmc.onRightInput[2] === check) fmc._ofpStatus = "REQUEST ERROR";
+            } finally {
+                if (fmc.onRightInput[2] === check) FMC_Utils_Simbrief.ShowPage(fmc);
+            }
         };
 
         /* LSK6 */

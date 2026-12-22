@@ -143,7 +143,8 @@ const getSimBriefPlan = async (fmc, store, updateView) => {
             throw new Error("NO OFP");
         }
         const plan = {};
-        const fixes = data.navlog && data.navlog.fix;
+        // SimBrief json=v2 returns the fixes directly. Older OFPs wrap them in navlog.fix.
+        const fixes = Array.isArray(data.navlog) ? data.navlog : data.navlog && data.navlog.fix;
         const alternate = Array.isArray(data.alternate) ? data.alternate[0] : data.alternate;
         plan["aircraftICAO"] = data.aircraft.icaocode;
         plan["aircraftBaseType"] = data.aircraft.base_type;
@@ -198,7 +199,8 @@ const getSimBriefPlan = async (fmc, store, updateView) => {
         if (request !== fmc._ofpRequest) return;
         const status = _err && _err.status;
         const reason = _err && _err.message;
-        const message = reason === "TIMEOUT" ? "SIMBRIEF TIMEOUT" :
+        const message = reason === "API MISSING" ? "API NOT LOADED" :
+            reason === "TIMEOUT" ? "SIMBRIEF TIMEOUT" :
             reason === "NO OFP" || status === 404 ? "NO OFP FOUND" :
             reason === "NO ACCOUNT" ? "ENTER ID OR USER" :
             reason === "BAD ID" || status === 400 ? (username ? "CHECK USERNAME" : "CHECK PILOT ID") :
@@ -210,6 +212,7 @@ const getSimBriefPlan = async (fmc, store, updateView) => {
     request.promise = Promise.resolve().then(() => {
         if (!userid && !username) throw new Error("NO ACCOUNT");
         if (!username && !/^\d{1,7}$/.test(userid)) throw new Error("BAD ID");
+        if (typeof SimBriefApi === "undefined") throw new Error("API MISSING");
         return username ? SimBriefApi.getFltPlanUsername(username) : SimBriefApi.getFltPlanUserID(userid);
     }).then(handleData).catch(handleError);
     try {
@@ -292,7 +295,8 @@ const convertWaypointIdentCoords = (ident) => {
 }
 
 const getFplnFromSimBrief = async (fmc) => {
-    const plan = { ...fmc.simbrief };
+    // Keep the whole connection script parseable by older CDU JavaScript engines.
+    const plan = Object.assign({}, fmc.simbrief);
     if (!plan.originIcao || !plan.destinationIcao || !Array.isArray(plan.navlog)) {
         fmc.setMsg("NO DATA[red]");
         return;
