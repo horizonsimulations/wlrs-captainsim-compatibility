@@ -965,7 +965,7 @@
     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
     SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", demand / 100);
-    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, time: now };
+    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, duration: 900, progress: 0, time: now };
   }
 
   checkTogaAdvance(now) {
@@ -1001,7 +1001,7 @@
     // lever, and stop permanently once it has reached demand or N1 is on target.
     // Yield both levers on a pullback or a manual push ahead of the sweep.
     if (actual.some((value, i) => !Number.isFinite(value) || value < 0 ||
-        value < r.last[i] - 2 || value > r.initial[i] + Math.max(0, r.demand - r.initial[i]) * (r.elapsed / 650) + 3)) {
+        value < r.last[i] - 2 || value > r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress + 3)) {
       this._togaAdvance = undefined;
       this.togaPushedForTO = false;
       this.handleThrottleToHold();
@@ -1009,15 +1009,18 @@
     }
     if (now === r.time) return;
     r.last = actual.map((value, i) => Math.max(value, r.last[i]));
-    r.elapsed = Math.min(650, r.elapsed + Math.min(100, now - r.time));
+    r.elapsed = Math.min(r.duration, r.elapsed + Math.min(100, now - r.time));
+    // Blend linear travel with smoothstep for immediate motion and a softer handoff.
+    const t = r.elapsed / r.duration;
+    r.progress = t * (0.6 + 0.4 * t * (3 - 2 * t));
     r.time = now;
     for (let i = 0; i < 2; i++) {
-      const position = r.initial[i] + (r.demand - r.initial[i]) * r.elapsed / 650;
+      const position = r.initial[i] + (r.demand - r.initial[i]) * r.progress;
       if (position > actual[i]) {
         SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", Math.round(position * 16383 / 100));
       }
     }
-    if (r.elapsed >= 650) {
+    if (r.elapsed >= r.duration) {
       r.handedOff = true;
       r.last = actual.map(value => Math.max(value, r.demand));
       this.activateThrustRefMode(true);
@@ -1040,7 +1043,7 @@
     const now = performance.now();
     // The cockpit H event and native event can arrive in either order.
     if (active && this._lastTogaGround === grounded && now - this._lastTogaTime >= 0 &&
-        now - this._lastTogaTime < 850 && (!pressed || this._togaAdvance)) return;
+        ((this._togaAdvance && !this._togaAdvance.handedOff) || (!pressed && now - this._lastTogaTime < 1100))) return;
     this._togaAdvance = undefined;
     this._lastTogaTime = undefined;
     this.togaPushedForTO = false;

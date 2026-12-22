@@ -253,13 +253,16 @@ for (const ground of [true, false]) {
         assert.equal(hits('K:THROTTLE_SET'), 0);
         assert.equal(vars['K:AP_N1_REF_SET'], Math.round(limit || 100));
         let last = 0;
-        for (let frame = 1; frame <= 13; frame++) {
+        for (let frame = 1; frame <= 18; frame++) {
             if (frame === 2) sim.toga = true;
             tick(50);
             const value = vars['K:THROTTLE1_SET'];
             assert(value > last && value <= raw);
             assert.equal(value, vars['K:THROTTLE2_SET']);
-            if (frame < 13) assert(value < raw);
+            if (frame < 18) assert(value < raw);
+            if (frame === 1 || frame === 18) assert(value - last < raw * 0.04, 'gentle endpoints');
+            if (frame === 9) assert(Math.abs(value - raw / 2) <= 1);
+            assert(value - last < raw * 0.07, 'no abrupt mid-sweep acceleration');
             last = value;
             for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = value * 100 / 16383;
         }
@@ -268,7 +271,7 @@ for (const ground of [true, false]) {
         vars['GENERAL ENG THROTTLE LEVER POSITION:2'] = 55;
         tick(25);
         assert.equal(vars['K:AP_N1_HOLD'], 0, 'pilot override after handoff');
-        assert.equal(hits('K:THROTTLE2_SET'), 13);
+        assert.equal(hits('K:THROTTLE2_SET'), 18);
         assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
     }
 }
@@ -277,9 +280,9 @@ for (const ground of [true, false]) {
     tick(1);
     display.onEvent('THROTTLE_TO_GA');
     tick(100);
-    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 14;
+    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 8;
     tick(100);
-    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 6;
+    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 3;
     tick(50);
     sim.toga = true;
     tick(100);
