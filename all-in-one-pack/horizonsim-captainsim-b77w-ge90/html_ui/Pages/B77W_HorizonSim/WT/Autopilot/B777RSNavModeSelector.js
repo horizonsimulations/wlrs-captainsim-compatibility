@@ -1032,14 +1032,18 @@
     if (now === r.time) return;
     r.last = actual.map((value, i) => Math.max(value, r.last[i]));
     r.elapsed = Math.min(r.duration, r.elapsed + Math.min(100, now - r.time));
+    // Previous profile:
     // Blend linear travel with smoothstep for immediate motion and a softer handoff.
-    const t = r.elapsed / r.duration;
-    r.progress = t * (0.6 + 0.4 * t * (3 - 2 * t));
+    // Integrate a quartic speed curve so travel starts and ends at rest
+    // with a nearly constant speed through the middle of the sweep.
+    const x = 2 * r.elapsed / r.duration - 1;
+    r.progress = 0.5 + x * (0.625 - 0.125 * x ** 4);
     r.time = now;
     for (let i = 0; i < 2; i++) {
       const position = r.initial[i] + (r.demand - r.initial[i]) * r.progress;
-      if (position > actual[i]) {
-        SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", Math.round(position * 16383 / 100));
+      const command = Math.round(position * 16383 / 100);
+      if (command > Math.round(actual[i] * 16383 / 100)) {
+        SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", command);
       }
     }
     if (r.elapsed >= r.duration) {

@@ -293,6 +293,34 @@ for (const ground of [true, false]) {
     assert.equal(hits('K:THROTTLE1_SET'), 2, 'pilot pullback wins despite delayed feedback');
     assert.equal(vars['K:AP_N1_HOLD'], 0);
 }
+// Uneven frame pacing with a one-frame feedback delay on both levers.
+{
+    const { display, selector, tick, vars, hits } = setup();
+    tick(1);
+    display.onEvent('THROTTLE_TO_GA');
+    const duration = selector._togaAdvance.duration;
+    const raw = Math.round(0.97 * 16383);
+    const intervals = [16, 33, 12, 41, 24, 18, 50];
+    let elapsed = 0, previous = 0, peak = 0;
+    for (let i = 0; elapsed < duration; i++) {
+        const dt = Math.min(intervals[i % intervals.length], duration - elapsed);
+        tick(dt);
+        elapsed += dt;
+        const value = vars['K:THROTTLE1_SET'] ?? 0;
+        assert.equal(value, vars['K:THROTTLE2_SET'] ?? 0);
+        assert(value >= previous && value <= raw, 'no lever reversal or overshoot');
+        const step = value - previous;
+        peak = Math.max(peak, (step - 1) * duration / (raw * dt));
+        if (i === 0 || elapsed === duration) {
+            assert(step <= 1 + raw * dt / duration * 0.15, 'ease into and out of TO/GA');
+        }
+        for (const engine of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + engine] = previous * 100 / 16383;
+        previous = value;
+    }
+    assert(peak <= 1.26, 'limit peak lever speed');
+    assert.equal(previous, raw);
+    assert.equal(hits(managed), 2, 'single N1 handoff');
+}
 for (const scenario of ['disconnect', 'airborne disconnect', 'RTO after HOLD', 'disarm after handoff']) {
     const { sim, display, selector, hits, tick, vars } = setup();
     tick(1);
