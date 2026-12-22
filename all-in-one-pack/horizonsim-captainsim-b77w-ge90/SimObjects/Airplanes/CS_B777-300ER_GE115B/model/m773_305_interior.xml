@@ -270,6 +270,21 @@
         <ID>1</ID>
         <NODE_ID>throttle_01</NODE_ID>
         <ANIM_NAME>throttle_lever_0</ANIM_NAME>
+        <!-- Interpolate small TO/GA advances at model frame rate. Never filter a pullback. -->
+        <OVERRIDE_ANIM_CODE>
+          (B:ENGINE_Throttle_1, percent) sp0
+          l0 (O:DisplayedThrottle) - sp1
+          (A:AUTOPILOT TAKEOFF POWER ACTIVE, Bool) (O:ThrottleInitialized) and
+          l0 (O:ThrottleSample) &gt;= and l1 0.01 &gt; and l1 7 &lt; and
+          (O:IsDragging) ! and if{
+            (A:ANIMATION DELTA TIME, seconds) 0 max sp2
+            (O:DisplayedThrottle) l1 l2 * l2 0.075 + / +
+          } els{ l0 }
+          (&gt;O:DisplayedThrottle)
+          l0 (&gt;O:ThrottleSample)
+          1 (&gt;O:ThrottleInitialized)
+          (O:DisplayedThrottle)
+        </OVERRIDE_ANIM_CODE>
         <NODE_ID_REVERSER>throttle_01_rear2</NODE_ID_REVERSER>
         <ANIM_NAME_REVERSER>throttle_lever_0_rear</ANIM_NAME_REVERSER>
         <DRAG_SPEED>3</DRAG_SPEED>
@@ -285,6 +300,21 @@
         <ID>2</ID>
         <NODE_ID>throttle_02</NODE_ID>
         <ANIM_NAME>throttle_lever_1</ANIM_NAME>
+        <!-- Interpolate small TO/GA advances at model frame rate. Never filter a pullback. -->
+        <OVERRIDE_ANIM_CODE>
+          (B:ENGINE_Throttle_2, percent) sp0
+          l0 (O:DisplayedThrottle) - sp1
+          (A:AUTOPILOT TAKEOFF POWER ACTIVE, Bool) (O:ThrottleInitialized) and
+          l0 (O:ThrottleSample) &gt;= and l1 0.01 &gt; and l1 7 &lt; and
+          (O:IsDragging) ! and if{
+            (A:ANIMATION DELTA TIME, seconds) 0 max sp2
+            (O:DisplayedThrottle) l1 l2 * l2 0.075 + / +
+          } els{ l0 }
+          (&gt;O:DisplayedThrottle)
+          l0 (&gt;O:ThrottleSample)
+          1 (&gt;O:ThrottleInitialized)
+          (O:DisplayedThrottle)
+        </OVERRIDE_ANIM_CODE>
         <NODE_ID_REVERSER>throttle_02_rear3</NODE_ID_REVERSER>
         <ANIM_NAME_REVERSER>throttle_lever_1_rear</ANIM_NAME_REVERSER>
         <DRAG_SPEED>3</DRAG_SPEED>
