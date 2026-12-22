@@ -179,8 +179,7 @@ for (const hardware of [false, true]) {
     tick(16);
     assert.equal(hits(managed), 1, 'TO/GA on first instrument update with feedback');
     assert.equal(vars['K:AP_N1_REF_SET'], 97);
-    assert.equal(hits('K:THROTTLE_SET'), 1);
-    assert.equal(vars['K:THROTTLE_SET'], Math.round(0.97 * 16383));
+    assert.equal(hits('K:THROTTLE_SET'), 0, 'no instantaneous jump');
     assert.equal(sim.fma.autoThrottle, 'THRREF');
     assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
     assert.equal(hits(flc), 0);
@@ -251,25 +250,44 @@ for (const ground of [true, false]) {
         display.onEvent('THROTTLE_TO_GA');
         const target = limit === 92.5 ? 92.5 : 100;
         const raw = Math.round(target * 16383 / 100);
-        assert.equal(vars['K:THROTTLE_SET'], raw, 'full demand on the press itself');
+        assert.equal(hits('K:THROTTLE_SET'), 0);
         assert.equal(vars['K:AP_N1_REF_SET'], Math.round(limit || 100));
+        let last = 0;
+        for (let frame = 1; frame <= 13; frame++) {
+            if (frame === 2) sim.toga = true;
+            tick(50);
+            const value = vars['K:THROTTLE1_SET'];
+            assert(value > last && value <= raw);
+            assert.equal(value, vars['K:THROTTLE2_SET']);
+            if (frame < 13) assert(value < raw);
+            last = value;
+            for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = value * 100 / 16383;
+        }
+        assert.equal(last, raw);
+        assert.equal(vars['K:AP_N1_HOLD'], 1);
+        vars['GENERAL ENG THROTTLE LEVER POSITION:2'] = 55;
+        tick(25);
+        assert.equal(vars['K:AP_N1_HOLD'], 0, 'pilot override after handoff');
+        assert.equal(hits('K:THROTTLE2_SET'), 13);
         assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
-        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 28;
-        vars['GENERAL ENG THROTTLE LEVER POSITION:2'] = target;
-        tick(110);
-        assert.equal(vars['K:THROTTLE1_SET'], raw, 'partial lever movement corrected without another press');
-        assert.equal(hits('K:THROTTLE2_SET'), 0);
-        sim.toga = true;
-        tick(16);
-        assert.equal(hits('K:THROTTLE_SET'), 1);
-        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = target;
-        tick(160);
-        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 0;
-        tick(150);
-        assert.equal(hits('K:THROTTLE1_SET'), 1, 'completed request releases levers');
     }
 }
-for (const reason of ['timeout', 'disarm', 'release', 'hold', 'reverse']) {
+{
+    const { sim, vars, display, tick, hits } = setup();
+    tick(1);
+    display.onEvent('THROTTLE_TO_GA');
+    tick(100);
+    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 14;
+    tick(100);
+    vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = 6;
+    tick(50);
+    sim.toga = true;
+    tick(100);
+    tick(500);
+    assert.equal(hits('K:THROTTLE1_SET'), 2, 'pilot pullback wins despite delayed feedback');
+    assert.equal(vars['K:AP_N1_HOLD'], 0);
+}
+for (const reason of ['disarm', 'release', 'hold', 'reverse']) {
     const { sim, display, hits, tick, vars } = setup();
     tick(1);
     sim.toga = true;
@@ -278,7 +296,7 @@ for (const reason of ['timeout', 'disarm', 'release', 'hold', 'reverse']) {
     if (reason === 'disarm') sim.armed = false;
     if (reason === 'hold') sim.ias = 80;
     if (reason === 'reverse') vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = -10;
-    tick(reason === 'timeout' ? 520 : 120);
+    tick(120);
     assert.equal(hits('K:THROTTLE1_SET'), 0, reason);
 }
 console.log('PASS single press, partial TO/GA advance, full fallback, duplicate feedback and release');
@@ -1040,7 +1058,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.vars['L:AP_VS_ACTIVE'], 0);
     assert.equal(h.vars['L:AP_SPD_ACTIVE'], 1);
     assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 2000);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 1520);
     if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 0) {
         noteFinding('ALTCAP-FLAG-01',
             'On the first tick of ALTSCAP, wtAltituteManager() sets L:AP_ALT_HOLD_ACTIVE = 1 (line 1413), then captureAltitude() calls ' +
@@ -1048,7 +1066,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     }
 
     // Taper steps toward 10000 ft.
-    for (const [alt, expectedVs] of [[9900, 1000], [9950, 500], [9992, 0]]) {
+    for (const [alt, expectedVs] of [[9900, 320], [9950, 0], [9992, 0]]) {
         h.setAlt(alt);
         h.sim.now += 250;
         h.vertical.wtAltituteManager();
@@ -1100,7 +1118,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
     assert.deepEqual({ ...h.vertical._priorVerticalModeState }, { mode: h.V.VS, value: -2000, altitude: 6000 });
 
-    for (const [alt, expectedVs] of [[6200, -2000], [6100, -1000], [6050, -500], [6015, -200]]) {
+    for (const [alt, expectedVs] of [[6200, -1120], [6100, -320], [6050, 0], [6015, 0]]) {
         h.setAlt(alt);
         h.sim.now += 250;
         h.vertical.wtAltituteManager();
@@ -1197,7 +1215,11 @@ console.log('PASS climb and descent altitude capture, FLC/VS margins, tapering a
     h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10001;
     h.stepSelector();
     h.vertical.wtAltituteManager();
-    assert.equal(h.selector.currentVerticalActiveState, h.V.VS, '1 ft change breaks ALTSCAP');
+    assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP, 'one-foot target jitter stays in capture');
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 10100;
+    h.stepSelector();
+    h.vertical.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.V.VS, 'MCP selection breaks ALTSCAP');
 }
 {
     // ALTSCAP from FLC: dialing MCP up breaks back to FLC and clears AP_ALT_HOLD_ACTIVE.
@@ -1336,9 +1358,9 @@ console.log('PASS changing altitude targets during capture, bounds clamping and 
 
     // Symmetric deadband and clamped proportional correction around target 10000 ft.
     const cases = [
-        [-250, 1000], [-100, 1000], [-55, 600], [-15, 200], [-10.1, 100],
+        [-250, 1000], [-100, 720], [-55, 360], [-15, 40], [-10.1, 1],
         [-10, 0], [-5, 0], [0, 0], [5, 0], [10, 0],
-        [10.1, -100], [15, -200], [55, -600], [100, -1000], [250, -1000]
+        [10.1, -1], [15, -40], [55, -360], [100, -720], [250, -1000]
     ];
     for (const [delta, expectedVs] of cases) {
         h.setAlt(10000 + delta);
@@ -1611,6 +1633,7 @@ const recordRepro = (id, category, detail) => t02Repros.push({ id, category, det
         const capVs = hc.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
 
         const hh = setupExtended();
+        hh.sim.vs = hc.sim.vs;
         hh.setAlt(6000 + delta);
         hh.vertical.holdAltitude(6000);
         const holdVs = hh.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
@@ -1722,7 +1745,7 @@ for (const mode of ['TO', 'GA']) {
     hAlt.stepSelector();
     hAlt.vars['AUTOPILOT ALTITUDE LOCK'] = true;
     hAlt.stepSelector();
-    assert.equal(hAlt.vars['L:AP_ALT_HOLD_ACTIVE'], 0);
+    assert.equal(hAlt.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
 
     const hTo = setupExtended();
     hTo.sim.ground = false;
@@ -1731,9 +1754,9 @@ for (const mode of ['TO', 'GA']) {
     hTo.stepSelector();
     hTo.vars['AUTOPILOT ALTITUDE LOCK'] = true;
     hTo.stepSelector();
-    assert.equal(hTo.hits('K:AUTO_THROTTLE_TO_GA').length, 1);
-    recordRepro('SIMALT-LOCK-01', 'B',
-        'Numeric 1 (MSFS Coherent "Boolean") bypasses === true at line 1384. Harness-injected boolean true fires engageVerticalSpeed(2) (clobbering L:AP_ALT_HOLD_ACTIVE=0) and K:AUTO_THROTTLE_TO_GA=1 in airborne TO/GA. Verify typeof in live MSFS before changing.');
+    assert.equal(hTo.hits('K:AUTO_THROTTLE_TO_GA').length, 0);
+    recordRepro('SIMALT-LOCK-01', 'D',
+        'Both boolean and numeric altitude lock feedback preserve ALT and do not command TO/GA.');
 }
 
 // Priority 5: Rapid FD switching with realistic FIFO delayed-feedback queue and staggered flush.
@@ -2201,7 +2224,7 @@ for (const mode of ['TO', 'GA']) {
     h.setAlt(12040); // +40 ft drift -> -400 fpm correction
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, 'drift correction must preserve ALT HOLD indication');
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -400);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -240);
     h.setAlt(12005); // back inside +/-10 ft deadband
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
@@ -2343,3 +2366,63 @@ if (t03ConfirmedFailures.length > 0) {
     console.error(`GUIDANCE REGRESSION: ${t03ConfirmedFailures.length} targeted confirmed defect(s) still reproduced.`);
     process.exitCode = 1;
 }
+
+// A lagged VS response exercises both directions through the capture/hold boundary.
+for (const sign of [-1, 1]) {
+    const h = setupExtended();
+    const target = 10000;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = target;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = sign * 2000;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
+    h.selector.currentVerticalActiveState = h.V.VS;
+    h.selector._guidanceActive = true;
+    h.setAlt(target - sign * 280);
+    h.sim.vs = sign * 2000;
+    h.stepSelector();
+    let held = false;
+    for (let i = 0; i < 160; i++) {
+        h.sim.now += 500;
+        h.vertical.wtAltituteManager();
+        const state = h.selector.currentVerticalActiveState;
+        if (held) assert.equal(state, h.V.ALTS);
+        if (state === h.V.ALTS) held = true;
+        assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], sign > 0 ? 60000 : -5000);
+        const command = h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] ?? h.sim.vs;
+        h.sim.vs += (command - h.sim.vs) / 6;
+        h.setAlt(h.sim.alt + h.sim.vs / 120);
+        assert((h.sim.alt - target) * sign < 20, 'excessive overshoot');
+    }
+    assert(held && Math.abs(h.sim.alt - target) < 12);
+}
+console.log('PASS lagged climb and descent level-off, stable altitude guard and hold');
+
+{
+    const state = { VOR: 8, OFF: 9, ADF: 10 };
+    const vars = {};
+    const scope = vm.createContext({
+        HTMLElement: class {}, customElements: { define() {} }, NAV_AID_STATE: state,
+        Aircraft: { B777: 777 }, SimVar: { GetSimVarValue: key => vars[key] },
+        diffAndSetAttribute: (obj, key, value) => { obj[key] = value; }
+    });
+    const root = 'html_ui/Pages/VCockpit/Instruments/Airliners/B77W/';
+    for (const file of ['Base_NDCompass', 'NDInfo']) vm.runInContext(readPkg(root + 'MFD/' + file + '.js'), scope);
+    const { source, aid, compass } = vm.runInContext('({source:b777BearingSource,aid:VORDMENavAid,compass:Jet_NDCompass})', scope);
+    for (const index of [1, 2]) {
+        const label = Object.assign(Object.create(aid.prototype), { index, aircraft: 777, parent: { style: {} } });
+        const pointer = Object.assign(Object.create(compass.prototype), { gps: { radioNav: { getVORBeacon: () => ({id:1,radial:1}) } } });
+        vars['ADF SIGNAL:' + index] = 1;
+        for (const [raw, expected] of [[0,state.VOR],[1,state.OFF],[2,state.ADF],[1,state.OFF]]) {
+            vars['L:XMLVAR_NAV_AID_SWITCH_L' + index + '_State'] = raw;
+            assert.equal(source(index), expected);
+            label.setState(source(index));
+            pointer.updateBearing(index, source(index));
+            assert.equal(label.parent.style.display, raw === 1 ? 'none' : 'block');
+            assert.equal(pointer['show_bearing' + index], String(raw !== 1));
+        }
+    }
+    const ils = readPkg(root + 'PFD/ILSIndicator.js');
+    const x = Number(ils.match(/markerGroup.setAttribute\("transform", "translate\((\d+)/)[1]);
+    const radius = Number(ils.match(/markerCircle.setAttribute\("r", "(\d+)"/)[1]);
+    assert(x + radius + 1 < 500 * 0.68);
+}
+console.log('PASS both bearing labels and pointers through OFF, marker clearance');
