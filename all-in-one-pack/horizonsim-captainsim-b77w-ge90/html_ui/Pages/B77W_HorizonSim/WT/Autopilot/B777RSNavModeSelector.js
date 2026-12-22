@@ -393,6 +393,7 @@
           this.activateIdleMode();
           break;
         case AutoThrottleModeState.THRREF:
+          if (this._togaAdvance) break;
           this.activateThrustRefMode(this.currentVerticalActiveState === VerticalNavModeState.TO ||
             this.currentVerticalActiveState === VerticalNavModeState.GA);
           break;
@@ -949,20 +950,30 @@
   // Move both levers on the input edge. Managed N1 control trims the initial
   // lever demand to the engine reference as the engines spool up.
   commandTogaThrust(grounded, now) {
-    const reference = this.activateThrustRefMode(true);
+    const limit = this._fmc && this._fmc.getThrustTakeOffLimit();
+    const reference = Number.isFinite(limit) && limit > 0 ? limit : 100;
     const demand = Math.min(100, reference);
-    const raw = Math.round(demand * 16383 / 100);
+    const read = engine => SimVar.GetSimVarValue("GENERAL ENG THROTTLE LEVER POSITION:" + engine, "percent");
+    const initial = [read(1), read(2)];
+    if (!initial.every(value => Number.isFinite(value) && value >= 0)) {
+      this.togaPushedForTO = false;
+      return;
+    }
+    // Free the levers for the short sweep before handing off to N1 control.
+    this.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
+    Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
+    SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+    SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
     SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", demand / 100);
-    SimVar.SetSimVarValue("K:THROTTLE_SET", "number", raw);
-    this._togaAdvance = { grounded, demand, raw, start: now, next: now + 100, pending: 3 };
+    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, time: now };
   }
 
   checkTogaAdvance(now) {
-    const request = this._togaAdvance;
-    if (!request) return;
+    const r = this._togaAdvance;
+    if (!r) return;
     const ground = !!Simplane.getIsGrounded();
     const ias = Simplane.getIndicatedSpeed();
-    if (now < request.start || now - request.start > 500 || ground !== request.grounded ||
+    if (now < r.time || ground !== r.grounded ||
         (this._inputDataStates.toga.state && !Simplane.getAutoPilotTOGAActive()) ||
         !Simplane.getAutoPilotThrottleArmed() || this.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF ||
         (ground ? !this.togaPushedForTO || !Number.isFinite(ias) || ias >= 80
@@ -970,23 +981,47 @@
       this._togaAdvance = undefined;
       return;
     }
-    if (now < request.next) return;
-    request.next = now + 150;
+    const actual = [r.read(1), r.read(2)];
+    // After handoff, allow small N1 servo corrections while yielding to a
+    // deliberate lever movement without requiring another TO/GA press.
+    if (r.handedOff) {
+      if (actual.some((value, i) => Number.isFinite(value) && Math.abs(value - r.last[i]) > 4)) {
+        this._togaAdvance = undefined;
+        this.togaPushedForTO = false;
+        SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+        this.handleThrottleToHold();
+      } else if (now - r.time >= 180) {
+        r.last = actual;
+        r.time = now;
+      }
+      return;
+    }
+    // Previous instant-write workaround:
     // A partial native write can win the first frame. Retry only the affected
     // lever, and stop permanently once it has reached demand or N1 is on target.
-    for (let engine = 1; engine <= 2; engine++) {
-      const bit = 1 << (engine - 1);
-      if (!(request.pending & bit)) continue;
-      const lever = SimVar.GetSimVarValue("GENERAL ENG THROTTLE LEVER POSITION:" + engine, "percent");
-      const n1 = SimVar.GetSimVarValue("TURB ENG N1:" + engine, "percent");
-      if (!Number.isFinite(lever) || lever < 0 || lever >= request.demand - 2 ||
-          (Number.isFinite(n1) && n1 >= request.demand - 1)) {
-        request.pending &= ~bit;
-      } else {
-        SimVar.SetSimVarValue("K:THROTTLE" + engine + "_SET", "number", request.raw);
+    // Yield both levers on a pullback or a manual push ahead of the sweep.
+    if (actual.some((value, i) => !Number.isFinite(value) || value < 0 ||
+        value < r.last[i] - 2 || value > r.initial[i] + Math.max(0, r.demand - r.initial[i]) * (r.elapsed / 650) + 3)) {
+      this._togaAdvance = undefined;
+      this.togaPushedForTO = false;
+      this.handleThrottleToHold();
+      return;
+    }
+    if (now === r.time) return;
+    r.last = actual.map((value, i) => Math.max(value, r.last[i]));
+    r.elapsed = Math.min(650, r.elapsed + Math.min(100, now - r.time));
+    r.time = now;
+    for (let i = 0; i < 2; i++) {
+      const position = r.initial[i] + (r.demand - r.initial[i]) * r.elapsed / 650;
+      if (position > actual[i]) {
+        SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", Math.round(position * 16383 / 100));
       }
     }
-    if (!request.pending) this._togaAdvance = undefined;
+    if (r.elapsed >= 650) {
+      r.handedOff = true;
+      r.last = actual.map(value => Math.max(value, r.demand));
+      this.activateThrustRefMode(true);
+    }
   }
 
   needsTogaUpdate() {
@@ -1005,7 +1040,7 @@
     const now = performance.now();
     // The cockpit H event and native event can arrive in either order.
     if (active && this._lastTogaGround === grounded && now - this._lastTogaTime >= 0 &&
-        now - this._lastTogaTime < 500 && this.currentAutoThrottleStatus === AutoThrottleModeState.THRREF) return;
+        now - this._lastTogaTime < 850 && (!pressed || this._togaAdvance)) return;
     this._togaAdvance = undefined;
     this._lastTogaTime = undefined;
     this.togaPushedForTO = false;
