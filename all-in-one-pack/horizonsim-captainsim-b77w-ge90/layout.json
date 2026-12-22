@@ -442,8 +442,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/B777RSNavModeSelector.js",
-      "size": 80232,
-      "date": 134423620397701148
+      "size": 81763,
+      "date": 134423984482880597
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/HoldsDirector.js",
@@ -472,8 +472,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/WT_VnavAutopilot.js",
-      "size": 73089,
-      "date": 134421337034451357
+      "size": 73820,
+      "date": 134423984352926246
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/ALT/B777_ALT.html",
@@ -1212,8 +1212,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/MFD/Base_NDCompass.js",
-      "size": 39018,
-      "date": 133690071939336915
+      "size": 39311,
+      "date": 134423981739025883
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/MFD/mapConfig.json",
@@ -1242,8 +1242,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/MFD/NDInfo.js",
-      "size": 26432,
-      "date": 133613418202865436
+      "size": 26403,
+      "date": 134423981739174052
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/MFD/Images/ICON_MAP_AIRPORT_FLIGHTPLAN.png",
@@ -1603,7 +1603,7 @@
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/ILSIndicator.js",
       "size": 30671,
-      "date": 134420967668057598
+      "date": 134423981739025883
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/VerticalSpeedIndicator.js",
