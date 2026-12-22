@@ -384,7 +384,7 @@
    */
   handleATChanged() {
     if (!SimVar.GetSimVarValue("L:XMLVAR_AUTO_THROTTLE_ARM_0_STATE", "bool")) {
-      this._pendingHoldFrom = undefined;
+      this.disconnectAutoThrottle();
       return;
     }
     if (!Simplane.getIsGrounded()) {
@@ -968,14 +968,41 @@
     this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, duration: 3600, progress: 0, time: now };
   }
 
+  disconnectAutoThrottle() {
+    const advancing = this._togaAdvance;
+    this._monitorTakeoffHold = false;
+    const mode = this.currentAutoThrottleStatus;
+    this._pendingHoldFrom = undefined;
+    this._togaAdvance = undefined;
+    this.togaPushedForTO = false;
+    if (!advancing && mode === AutoThrottleModeState.NONE) return;
+    this.currentAutoThrottleStatus = AutoThrottleModeState.NONE;
+    // Leave the levers where the pilot put them. Never command idle on disconnect.
+    if ((advancing && advancing.handedOff) || SimVar.GetSimVarValue("AUTOPILOT RPM HOLD", "bool")) {
+      SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+    }
+    if (mode !== AutoThrottleModeState.HOLD && (!advancing || advancing.handedOff)) {
+      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
+    }
+    if (Simplane.getIsGrounded() && Simplane.getAutoPilotTOGAActive()) {
+      SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+    }
+    SimVar.SetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number", 1);
+  }
+
   checkTogaAdvance(now) {
     const r = this._togaAdvance;
     if (!r) return;
     const ground = !!Simplane.getIsGrounded();
     const ias = Simplane.getIndicatedSpeed();
+    if (!Simplane.getAutoPilotThrottleArmed()) {
+      this.disconnectAutoThrottle();
+      return;
+    }
+    if (ground && r.grounded && ias >= 80 && this.togaPushedForTO) return;
     if (now < r.time || ground !== r.grounded ||
         (this._inputDataStates.toga.state && !Simplane.getAutoPilotTOGAActive()) ||
-        !Simplane.getAutoPilotThrottleArmed() || this.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF ||
+        this.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF ||
         (ground ? !this.togaPushedForTO || !Number.isFinite(ias) || ias >= 80
                 : this.currentVerticalActiveState !== VerticalNavModeState.GA)) {
       this._togaAdvance = undefined;
@@ -986,10 +1013,7 @@
     // deliberate lever movement without requiring another TO/GA press.
     if (r.handedOff) {
       if (actual.some((value, i) => Number.isFinite(value) && Math.abs(value - r.last[i]) > 4)) {
-        this._togaAdvance = undefined;
-        this.togaPushedForTO = false;
-        SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
-        this.handleThrottleToHold();
+        this.disconnectAutoThrottle();
       } else if (now - r.time >= 180) {
         r.last = actual;
         r.time = now;
@@ -1002,9 +1026,7 @@
     // Yield both levers on a pullback or a manual push ahead of the sweep.
     if (actual.some((value, i) => !Number.isFinite(value) || value < 0 ||
         value < r.last[i] - 2 || value > r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress + 3)) {
-      this._togaAdvance = undefined;
-      this.togaPushedForTO = false;
-      this.handleThrottleToHold();
+      this.disconnectAutoThrottle();
       return;
     }
     if (now === r.time) return;
@@ -1027,6 +1049,17 @@
     }
   }
 
+  checkTakeoffHold() {
+    if (!Simplane.getIsGrounded() || this.currentAutoThrottleStatus !== AutoThrottleModeState.HOLD) {
+      this._monitorTakeoffHold = false;
+      return;
+    }
+    const lever = i => SimVar.GetSimVarValue("GENERAL ENG THROTTLE LEVER POSITION:" + i, "percent");
+    if (!Simplane.getAutoPilotThrottleArmed() || (lever(1) <= 2 && lever(2) <= 2)) {
+      this.disconnectAutoThrottle();
+    }
+  }
+
   needsTogaUpdate() {
     if (!!Simplane.getAutoPilotTOGAActive() !== !!this._inputDataStates.toga.state) return true;
     if (!this.togaPushedForTO) return false;
@@ -1039,6 +1072,7 @@
    */
   handleTogaChanged(pressed = false) {
     const active = !!this._inputDataStates.toga.state || pressed;
+    if (!active) this._monitorTakeoffHold = false;
     const grounded = !!Simplane.getIsGrounded();
     const now = performance.now();
     // The cockpit H event and native event can arrive in either order.
@@ -1845,7 +1879,9 @@
    handleThrottleToHold() {
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.HOLD;
-     if (this.currentVerticalActiveState === VerticalNavModeState.FLC || SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") !== 2) {
+     if (this.currentVerticalActiveState === VerticalNavModeState.FLC || SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") !== 2 ||
+         (this._togaAdvance && this._togaAdvance.handedOff) ||
+         (Simplane.getIsGrounded() && SimVar.GetSimVarValue("AUTOPILOT RPM HOLD", "bool"))) {
         SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
      }
      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);

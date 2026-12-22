@@ -274,7 +274,7 @@ for (const ground of [true, false]) {
         tick(25);
         assert.equal(vars['K:AP_N1_HOLD'], 0, 'pilot override after handoff');
         assert.equal(hits('K:THROTTLE2_SET'), frames);
-        assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), 0);
+        assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), ground ? 1 : 0, 'release native takeoff only on ground');
     }
 }
 {
@@ -292,6 +292,38 @@ for (const ground of [true, false]) {
     tick(500);
     assert.equal(hits('K:THROTTLE1_SET'), 2, 'pilot pullback wins despite delayed feedback');
     assert.equal(vars['K:AP_N1_HOLD'], 0);
+}
+for (const scenario of ['disconnect', 'airborne disconnect', 'RTO after HOLD', 'disarm after handoff']) {
+    const { sim, display, selector, hits, tick, vars } = setup();
+    tick(1);
+    sim.ground = scenario !== 'airborne disconnect';
+    if (!sim.ground) vars['L:AIRLINER_FLIGHT_PHASE'] = 6;
+    sim.toga = true;
+    tick(16);
+    tick(50);
+    if (scenario.includes('after')) {
+        while (!selector._togaAdvance.handedOff) {
+            for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = vars['K:THROTTLE1_SET'] * 100 / 16383;
+            tick(50);
+        }
+        if (scenario === 'RTO after HOLD') {
+            sim.ias = 92;
+            tick(16);
+            assert.equal(vars['K:AP_N1_HOLD'], 0);
+            for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = 0;
+        } else sim.armed = false;
+    } else {
+        display.onEvent('AT_DISCONNECT');
+        display.onEvent('AT_DISCONNECT');
+    }
+    const count = hits('K:THROTTLE1_SET');
+    tick(16);
+    tick(1500);
+    assert.equal(hits('K:THROTTLE1_SET'), count, scenario);
+    assert.equal(hits('K:THROTTLE2_SET'), count, scenario);
+    assert.equal(vars['K:AP_N1_HOLD'], 0);
+    assert.equal(selector.currentAutoThrottleStatus, 'NONE', scenario);
+    assert.equal(hits('K:AUTO_THROTTLE_TO_GA'), sim.ground ? 1 : 0, scenario);
 }
 for (const reason of ['disarm', 'release', 'hold', 'reverse']) {
     const { sim, display, hits, tick, vars } = setup();

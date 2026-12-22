@@ -245,6 +245,9 @@ class Boeing_FMC extends FMCMainDisplay {
         else if (_event.indexOf("EXEC") != -1) {
             this.onExec();
         }
+        else if (_event.indexOf("AT_DISCONNECT") != -1) {
+            if (this._navModeSelector) this._navModeSelector.disconnectAutoThrottle();
+        }
         else if (_event.indexOf("THROTTLE_TO_GA") != -1) {
             if (this._navModeSelector) this._navModeSelector.handleTogaChanged(true);
         }

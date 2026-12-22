@@ -1054,6 +1054,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         }
         if (this._navModeSelector && this._navModeSelector._togaAdvance) {
             this._navModeSelector.checkTogaAdvance(now);
+        } else if (this._navModeSelector && this._navModeSelector._monitorTakeoffHold) {
+            this._navModeSelector.checkTakeoffHold();
         }
         // The cockpit and hardware both change native TO/GA. React to that edge
         // without sending another toggle or increasing the steady guidance update rate.
@@ -1249,6 +1251,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         // Consume this takeoff request once, even if IAS fluctuates around 80 kt.
         selector.togaPushedForTO = false;
         selector.handleThrottleToHold();
+        selector._monitorTakeoffHold = true;
+        selector._togaAdvance = undefined;
     }
 
     handleTogaMode() {
