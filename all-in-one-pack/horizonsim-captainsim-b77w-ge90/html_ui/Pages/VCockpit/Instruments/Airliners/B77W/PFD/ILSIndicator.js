@@ -356,7 +356,7 @@ class Jet_PFD_ILSIndicator extends HTMLElement {
         
         // HS-DISP: marker beacon annunciator (top right of attitude): OM cyan, MM amber, IM white
         this.markerGroup = document.createElementNS(Avionics.SVG.NS, "g");
-        this.markerGroup.setAttribute("transform", "translate(372 92)");
+        this.markerGroup.setAttribute("transform", "translate(314 92)");
         this.markerGroup.setAttribute("visibility", "hidden");
         this.markerCircle = document.createElementNS(Avionics.SVG.NS, "circle");
         this.markerCircle.setAttribute("cx", "0");
