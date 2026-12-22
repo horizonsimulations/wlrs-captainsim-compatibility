@@ -9,7 +9,7 @@
   "title": "Horizon Simulations B777-300ER-GE90 mod",
   "manufacturer": "Boeing",
   "creator": "masterrob94, teevee",
-  "package_version": "0.9.11",
+  "package_version": "0.9.12",
   "minimum_game_version": "1.29.30",
   "release_notes": {
     "neutral": {
@@ -17,5 +17,5 @@
       "OlderHistory": ""
     }
   },
-  "total_package_size": "00000000000036864004"
+  "total_package_size": "00000000000036864852"
 }
