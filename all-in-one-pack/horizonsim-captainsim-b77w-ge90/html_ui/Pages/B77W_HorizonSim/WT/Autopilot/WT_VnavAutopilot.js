@@ -1225,6 +1225,18 @@ class WT_VerticalAutopilot {
         return false;
     }
 
+    levelOffRate(error, ceiling) {
+        const distance = Math.abs(error);
+        if (distance <= 10) return 0;
+        // Allow 1.5 seconds for the aircraft to shed its closing rate.
+        // Never ask for a reversal before crossing the target.
+        const vs = this.verticalSpeed;
+        const closing = Number.isFinite(vs) ? Math.max(0, Math.sign(error) * vs) : 0;
+        const remaining = distance - 10 - closing / 40;
+        if (remaining <= 0) return 0;
+        return Math.sign(error) * Math.min(ceiling, Math.round(8 * remaining));
+    }
+
     holdAltitude(targetAltitude = this._navModeSelector.pressureAltitudeTarget) {
         const indicatedAltitude = this.indicatedAltitude;
         if (!Number.isFinite(targetAltitude) || !Number.isFinite(indicatedAltitude)) return;
@@ -1233,17 +1245,7 @@ class WT_VerticalAutopilot {
         }
         this._navModeSelector.checkVerticalSpeedActive();
         const deltaAlt = indicatedAltitude - targetAltitude;
-        let setVerticalSpeed = 0;
-        const max = 1000;
-        const correction = Math.min(100 * Math.round(Math.abs(deltaAlt) / 10), max);
-        if (deltaAlt > 10) {
-            setVerticalSpeed = 0 - correction;
-        } else if (deltaAlt < -10) {
-            setVerticalSpeed = correction;
-        } else {
-            setVerticalSpeed = 0;
-        }
-        this.vsSlot2Value = setVerticalSpeed;
+        this.vsSlot2Value = this.levelOffRate(-deltaAlt, 1000);
     }
 
     captureAltitude(altitude) {
@@ -1270,15 +1272,9 @@ class WT_VerticalAutopilot {
             const deltaAlt = indicatedAltitude - altitude;
             let setVerticalSpeed = 0;
             // Taper at 10 ft/min per foot of error, with one 100 ft/min step available after rounding.
+            // The original taper above is superseded by the same damping used in hold.
             const max = Math.max(100, Math.abs(this._altInterceptValues.verticalSpeed));
-            const correction = Math.min(100 * Math.round(Math.abs(deltaAlt) / 10), max);
-            if (deltaAlt > 10) {
-                setVerticalSpeed = 0 - correction;
-            } else if (deltaAlt < -10) {
-                setVerticalSpeed = correction;
-            } else {
-                setVerticalSpeed = 0;
-            }
+            setVerticalSpeed = this.levelOffRate(-deltaAlt, max);
             //setVerticalSpeed = 100 * Math.ceil(setVerticalSpeed / 100);
             this.vsSlot2Value = setVerticalSpeed;
             if (Math.abs(deltaAlt) < 20) {
@@ -1391,7 +1387,13 @@ class WT_VerticalAutopilot {
             this._navModeSelector.setSimAltSlot(2);
         }
         const isClimb = this.isClimb();
-        if (isClimb === true) {
+        // Keep the native guard altitude on the original side through capture
+        // and hold, even when measured vertical speed changes sign.
+        const holding = [VerticalNavModeState.ALT, VerticalNavModeState.ALTS, VerticalNavModeState.ALTV,
+            VerticalNavModeState.ALTCAP, VerticalNavModeState.ALTSCAP, VerticalNavModeState.ALTVCAP].includes(this.verticalMode);
+        if (!holding || this._upperAltitudeGuard === undefined) this._upperAltitudeGuard = isClimb === true;
+        const useUpperGuard = this._upperAltitudeGuard;
+        if (useUpperGuard) {
             if (this.simAltSet != 60000) {
                 this.simAltSet = 60000;
             }
@@ -1425,11 +1427,13 @@ class WT_VerticalAutopilot {
                     this.setPriorVerticalModeState();
                     break;
                 }
-                if (this.verticalMode === VerticalNavModeState.ALTSCAP && this._priorVerticalModeState.altitude !== this.selectedAltitude) {
+                if (this.verticalMode === VerticalNavModeState.ALTSCAP && Number.isFinite(this.selectedAltitude) &&
+                    Math.abs(this._priorVerticalModeState.altitude - this.selectedAltitude) >= 2) {
                     console.log("altS cap booken");
                     this.setPriorVerticalModeState();
                     break;
-                } else if (this.verticalMode === VerticalNavModeState.ALTVCAP && this._priorVerticalModeState.altitude !== this.managedAltitude) {
+                } else if (this.verticalMode === VerticalNavModeState.ALTVCAP && Number.isFinite(this.managedAltitude) &&
+                    Math.abs(this._priorVerticalModeState.altitude - this.managedAltitude) >= 2) {
                     console.log("altV cap booken");
                     this.setPriorVerticalModeState();
                     break;

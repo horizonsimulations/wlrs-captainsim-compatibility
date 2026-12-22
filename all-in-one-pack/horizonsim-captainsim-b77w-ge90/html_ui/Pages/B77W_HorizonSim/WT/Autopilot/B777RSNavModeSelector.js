@@ -927,9 +927,9 @@
     if (this.currentVerticalActiveState === VerticalNavModeState.ALTS || this.currentVerticalActiveState === VerticalNavModeState.ALTV
       || this.currentVerticalActiveState === VerticalNavModeState.ALT) {
       let newValue = VerticalNavModeState.ALT;
-      if (Math.floor(this.pressureAltitudeTarget) == Math.floor(this.selectedAlt1)) {
+      if (Math.abs(this.pressureAltitudeTarget - this.selectedAlt1) < 2) {
         newValue = VerticalNavModeState.ALTS;
-      } else if (Math.floor(this.pressureAltitudeTarget) == Math.floor(this.managedAltitudeTarget)) {
+      } else if (Math.abs(this.pressureAltitudeTarget - this.managedAltitudeTarget) < 2) {
         newValue = VerticalNavModeState.ALTV;
       }
       if (this.currentVerticalActiveState !== newValue) {
@@ -1486,9 +1486,7 @@
       switch (this.currentVerticalActiveState) {
         case VerticalNavModeState.TO:
         case VerticalNavModeState.GA:
-          if (!Simplane.getIsGrounded() && !this._inputDataStates.toga.state) {
-            SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 1);
-          }
+          // Altitude-lock feedback is not a pilot TO/GA command.
           break;
         case VerticalNavModeState.PTCH:
           this.engagePitch();
@@ -1502,6 +1500,8 @@
         case VerticalNavModeState.ALTV:
         case VerticalNavModeState.ALTS:
         case VerticalNavModeState.ALT:
+          // WT owns slot 2 here. Native altitude feedback must not select MCP V/S.
+          break;
         case VerticalNavModeState.GS:
         case VerticalNavModeState.PATH:
         case VerticalNavModeState.GP:
