@@ -1064,6 +1064,9 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         } else if (this._navModeSelector && this._navModeSelector._monitorTakeoffHold) {
             this._navModeSelector.checkTakeoffHold();
         }
+        if (this._navModeSelector && this._navModeSelector._climbRamp) {
+            this._navModeSelector.updateClimbThrust(now);
+        }
         // The cockpit and hardware both change native TO/GA. React to that edge
         // without sending another toggle or increasing the steady guidance update rate.
         if (this.updateAutopilotCooldown >= 0 && this._navModeSelector &&
@@ -1212,15 +1215,15 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 const takeoff = this.departureUsesTakeoffThrust();
                 if (takeoff !== undefined) {
                     const limit = takeoff ? this.getThrustTakeOffLimit() : this.getThrustClimbLimit();
-                    this.publishThrustLimit(limit / 100);
                     const selector = this._navModeSelector;
                     // A new lever ceiling alone does not change an active N1 reference.
                     if (!takeoff && Number.isFinite(limit) && limit > 0 && selector._usingTakeoffReference &&
                         selector.currentAutoThrottleStatus === AutoThrottleModeState.THRREF &&
                         selector.currentVerticalActiveState === VerticalNavModeState.FLC &&
                         Simplane.getAutoPilotThrottleArmed()) {
-                        selector.activateThrustRefMode(false);
+                        selector.beginClimbThrust(limit, now);
                     }
+                    if (!selector._climbRamp) this.publishThrustLimit(limit / 100);
                 }
             } else if (managed && phase === FlightPhase.FLIGHT_PHASE_CRUISE) {
                 this.setAPManagedSpeed(this.getCrzManagedSpeed(), Aircraft.B777);

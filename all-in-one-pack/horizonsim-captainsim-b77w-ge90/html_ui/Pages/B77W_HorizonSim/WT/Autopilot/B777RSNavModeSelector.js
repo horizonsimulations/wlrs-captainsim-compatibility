@@ -970,6 +970,7 @@
 
   disconnectAutoThrottle() {
     const advancing = this._togaAdvance;
+    this._climbRamp = undefined;
     this._monitorTakeoffHold = false;
     const mode = this.currentAutoThrottleStatus;
     this._pendingHoldFrom = undefined;
@@ -988,6 +989,16 @@
       SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
     }
     SimVar.SetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number", 1);
+  }
+
+  // Integral of (1 - exp(-k*t)) * (1 - exp(-k*(1-t))), normalized to unit travel.
+  // Both endpoints have zero velocity, independent of frame timing.
+  static thrustProgress(t) {
+    if (t <= 0 || t >= 1) return t <= 0 ? 0 : 1;
+    const k = 10;
+    const end = Math.exp(-k);
+    return ((1 + end) * t + (Math.exp(-k * t) - Math.exp(-k * (1 - t)) - 1 + end) / k)
+      / (1 + end - 2 * (1 - end) / k);
   }
 
   checkTogaAdvance(now) {
@@ -1036,8 +1047,8 @@
     // Blend linear travel with smoothstep for immediate motion and a softer handoff.
     // Integrate a quartic speed curve so travel starts and ends at rest
     // with a nearly constant speed through the middle of the sweep.
-    const x = 2 * r.elapsed / r.duration - 1;
-    r.progress = 0.5 + x * (0.625 - 0.125 * x ** 4);
+    // The normalized exponential integral replaces both earlier profiles.
+    r.progress = B777RSNavModeSelector.thrustProgress(r.elapsed / r.duration);
     r.time = now;
     for (let i = 0; i < 2; i++) {
       const position = r.initial[i] + (r.demand - r.initial[i]) * r.progress;
@@ -1876,12 +1887,49 @@
      SimVar.SetSimVarValue("K:AP_PANEL_SPEED_ON", "Number", 1);	
    }
 
+   beginClimbThrust(limit, now) {
+     const start = this._thrustRefN1;
+     if (!Number.isFinite(start) || start === limit) {
+       this.activateThrustRefMode(false);
+       return;
+     }
+     // N1 hold is already engaged. Switch the mode once and ease its reference.
+     this._usingTakeoffReference = false;
+     this._climbRamp = { start, limit, time: now, elapsed: 0, last: Math.round(start) };
+     Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.CLIMB);
+   }
+
+   updateClimbThrust(now) {
+     const r = this._climbRamp;
+     if (!r) return;
+     if (Simplane.getIsGrounded() || !Simplane.getAutoPilotThrottleArmed() ||
+         this.currentVerticalActiveState !== VerticalNavModeState.FLC ||
+         this.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF ||
+         this._togaAdvance || now < r.time) {
+       this._climbRamp = undefined;
+       return;
+     }
+     r.elapsed += Math.min(100, now - r.time);
+     r.time = now;
+     const progress = B777RSNavModeSelector.thrustProgress(r.elapsed / 5000);
+     const reference = r.start + (r.limit - r.start) * progress;
+     this._fmc.publishThrustLimit(reference / 100);
+     // The SDK accepts integer N1 settings. Avoid repeating the same key event.
+     if (Math.round(reference) !== r.last) {
+       r.last = Math.round(reference);
+       SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", r.last);
+     }
+     if (progress >= 1) this._climbRamp = undefined;
+   }
+
    activateThrustRefMode(takeoff = false) {
+     this._climbRamp = undefined;
      this._usingTakeoffReference = takeoff;
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", takeoff ? ThrottleMode.TOGA : ThrottleMode.CLIMB);
-     return this.setReferenceThrust(takeoff, takeoff ? 100 : 90);
+     this._thrustRefN1 = this.setReferenceThrust(takeoff, takeoff ? 100 : 90);
+     return this._thrustRefN1;
    }
 
    handleThrottleToHold() {

@@ -441,10 +441,23 @@ for (const armed of [true, false]) {
     assert.equal(h.vars['AUTOPILOT THROTTLE MAX THRUST'], 0.97);
     h.sim.alt = 6500;
     h.tick();
+    if (armed) {
+        let last = h.vars['AUTOPILOT THROTTLE MAX THRUST'];
+        assert.equal(last, 0.97);
+        for (let n = 1; n <= 100; n++) {
+            h.tick(50);
+            const value = h.vars['AUTOPILOT THROTTLE MAX THRUST'];
+            assert(value < last && last - value < 0.0012);
+            if (n === 1 || n === 100) assert(last - value < 0.0001);
+            if (n === 50) assert(Math.abs(value - 0.925) < 1e-8);
+            last = value;
+        }
+        assert.equal(sel._climbRamp, undefined);
+    }
     h.tick();
     assert.equal(h.vars['AUTOPILOT THROTTLE MAX THRUST'], 0.88);
     assert.deepEqual(modes(), armed ? [h.ctx.ThrottleMode.TOGA, h.ctx.ThrottleMode.CLIMB] : []);
-    assert.deepEqual(h.writesFor('K:AP_N1_REF_SET').map(w => w.value), armed ? [97, 88] : []);
+    assert.deepEqual(h.writesFor('K:AP_N1_REF_SET').map(w => w.value), armed ? [97, 96, 95, 94, 93, 92, 91, 90, 89, 88] : []);
     const beforeConstraint = modes();
     const vertical = vm.runInContext('Object.create(WT_VerticalAutopilot.prototype)', h.ctx);
     Object.assign(vertical, {
@@ -454,6 +467,23 @@ for (const armed of [true, false]) {
     });
     vertical.observeConstraints();
     assert.deepEqual(modes(), beforeConstraint, 'climb constraint must not restore TOGA');
+}
+for (const reason of ['disconnect', 'disarm', 'speed', 'capture', 'ground']) {
+    const h = createHarness();
+    const selector = h.fmc._navModeSelector;
+    selector.currentVerticalActiveState = h.exp.V.FLC;
+    selector.activateThrustRefMode(true);
+    selector.beginClimbThrust(85, h.sim.now);
+    if (reason === 'disconnect') selector.disconnectAutoThrottle();
+    if (reason === 'disarm') h.sim.armed = false;
+    if (reason === 'speed') selector.currentAutoThrottleStatus = h.exp.AT.SPD;
+    if (reason === 'capture') selector.currentVerticalActiveState = h.exp.V.ALTSCAP;
+    if (reason === 'ground') h.sim.ground = true;
+    h.clearLog();
+    selector.updateClimbThrust(h.sim.now + 50);
+    assert.equal(selector._climbRamp, undefined, reason);
+    assert.equal(h.writesFor('AUTOPILOT THROTTLE MAX THRUST').length, 0, reason);
+    assert.equal(h.writesFor('K:AP_N1_REF_SET').length, 0, reason);
 }
 record('A-THR-REF', 'A', 'D', 'HOLD to TO reference at 400 ft, then CLB at THR RED', 'PASS');
 // ============================================================================
