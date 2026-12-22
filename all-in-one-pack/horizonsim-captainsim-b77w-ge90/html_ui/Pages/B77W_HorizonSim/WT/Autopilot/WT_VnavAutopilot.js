@@ -1251,7 +1251,12 @@ class WT_VerticalAutopilot {
         // Use the same lead through capture and hold to avoid a step at the transition.
         const remaining = distance - 10 - closing * this.levelOffLeadSeconds / 60;
         if (remaining <= 0) return 0;
-        return Math.sign(error) * Math.min(ceiling, Math.round(this.levelOffGain * remaining));
+        // Fade smoothly from the entry rate into exponential decay of altitude error.
+        // The derivative at the entry ceiling is zero. The sign always follows the target.
+        const fraction = Math.min(1, this.levelOffGain * remaining / ceiling);
+        const gap = 1 - fraction;
+        const rate = ceiling * (1 - gap * (1 - Math.exp(-6 * gap)) / (1 - Math.exp(-6)));
+        return Math.sign(error) * Math.round(rate);
     }
 
     holdAltitude(targetAltitude = this._navModeSelector.pressureAltitudeTarget) {

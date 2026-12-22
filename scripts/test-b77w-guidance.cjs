@@ -1124,7 +1124,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.vars['L:AP_VS_ACTIVE'], 0);
     assert.equal(h.vars['L:AP_SPD_ACTIVE'], 1);
     assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 427);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 437);
     if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 0) {
         noteFinding('ALTCAP-FLAG-01',
             'On the first tick of ALTSCAP, wtAltituteManager() sets L:AP_ALT_HOLD_ACTIVE = 1 (line 1413), then captureAltitude() calls ' +
@@ -1158,7 +1158,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     h.vertical.storePriorVerticalModeState(h.V.FLC, 12000);
     h.selector.currentVerticalActiveState = h.V.ALTSCAP;
     h.setAlt(11970); // delta = -30 -> correction capped at 100 fpm
-    assert.equal(h.vertical.levelOffRate(12000 - h.sim.alt, 100), 67, 'gentle correction below ceiling');
+    assert.equal(h.vertical.levelOffRate(12000 - h.sim.alt, 100), 71, 'gentle correction below ceiling');
     h.setAlt(11960);
     h.sim.now += 250;
     h.vertical.wtAltituteManager();
@@ -1186,7 +1186,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
     assert.deepEqual({ ...h.vertical._priorVerticalModeState }, { mode: h.V.VS, value: -2000, altitude: 6000 });
 
-    for (const [alt, expectedVs] of [[6200, -227], [6100, 0], [6050, 0], [6015, 0]]) {
+    for (const [alt, expectedVs] of [[6200, -231], [6100, 0], [6050, 0], [6015, 0]]) {
         h.setAlt(alt);
         h.sim.now += 250;
         h.vertical.wtAltituteManager();
@@ -1426,9 +1426,9 @@ console.log('PASS changing altitude targets during capture, bounds clamping and 
 
     // Symmetric deadband and clamped proportional correction around target 10000 ft.
     const cases = [
-        [-300, 1000], [-250, 960], [-100, 360], [-55, 180], [-15, 20], [-10.2, 1],
+        [-300, 1000], [-250, 991], [-100, 372], [-55, 184], [-15, 20], [-10.2, 1],
         [-10, 0], [-5, 0], [0, 0], [5, 0], [10, 0],
-        [10.2, -1], [15, -20], [55, -180], [100, -360], [250, -960], [300, -1000]
+        [10.2, -1], [15, -20], [55, -184], [100, -372], [250, -991], [300, -1000]
     ];
     for (const [delta, expectedVs] of cases) {
         h.setAlt(10000 + delta);
@@ -2292,7 +2292,7 @@ for (const mode of ['TO', 'GA']) {
     h.setAlt(12040); // +40 ft drift -> -400 fpm correction
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, 'drift correction must preserve ALT HOLD indication');
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -120);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -122);
     h.setAlt(12005); // back inside +/-10 ft deadband
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
