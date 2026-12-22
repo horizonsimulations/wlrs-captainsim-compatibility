@@ -1,6 +1,39 @@
 # B77W development plan
 
-**Version 0.9.13 · Reworked-AP-Logic · installed aircraft `8ddf29b`**
+**Version 0.9.14 · Reworked-AP-Logic · aircraft baseline `9a6a65b`**
+
+## P0 · Approach recovery · G/S capture first
+
+**Planning only.** Repair ILS G/S capture before TOD-01, further climb tuning or autoland work. Keep the existing cockpit events, original comments and tested workarounds. Use separate rollback commits. Leave local throttle duration and VOR/ADF edits intact.
+
+**Pilot evidence** — RW09L, MCP 2,000 ft. One capture shows LOC and VNAV SPD active with G/S white, about 1,780 ft RA and 7.4 DME. Another shows LOC and VNAV SPD with FLARE white at about 1,070 ft RA. Neither shows active G/S. The images do not establish the receiver in use, the intercept direction or the precise instant of crossing. The reported VNAV ALT overshoot needs a separate replay from VNAV SPD.
+
+### APP-01 · G/S capture and tracking · first rollback commit
+
+1. Reproduce the failure from actual APP/LOC button events through `Boeing777_FMC.js`, `LNavDirector.js`, `LocDirector.js`, `B777RSNavModeSelector.js`, `WT_VnavAutopilot.js` and `Boeing_FMA.js`. Record source index, ILS ident/frequency, localizer and glide-slope validity, angular error, GSI, approach arm, lateral/vertical states, native APR/GS feedback, pitch command and FMA on transitions. Replay the reported RW09L case with FMS selected.
+2. Resolve one verified ILS source for tuning, LOC, G/S and the PFD. The localizer director forces receiver 3 and the selector reads its course. Vertical validity falls back to 1 in FMS, while capture and tracking can read index 0. The PFD independently uses the best ILS beacon. Verify the Captain Sim receiver-3 workaround before changing it. Invalidate stale data on retune. Never combine two receivers.
+3. Separate APP intent, valid G/S arm, capture and tracking. LOC-only must stay lateral. Allow APP before LOC and after LOC capture. Require valid matching signals and captured LOC before G/S activation. `canGlideslopeActivate()` rejects exactly centered GSI. Accept valid zero, reject invalid or missing samples, and test skipped crossings with direction and closure checks. Compare angular errors in degrees, never raw needle counts against a degree threshold.
+4. Remove the conflict in `WT_VnavAutopilot.update()` around lines 308–322 and 412–442. The early GS_ACTIVE return bypasses signal revalidation and `followGlideslope()`. It can keep requesting APR when native capture lags or skip the selector transition when native GS is already active. Pick one pitch controller per update. Preserve native APR where reliable, verify capture feedback, suppress competing VNAV PATH, FLC, V/S and altitude writes during valid tracking, and define a tested loss/reversion path. Retain A/T speed control and never force a descent to chase a missing beam.
+5. Drive white G/S from actual armed state and green G/S from confirmed guidance. `Boeing_FMA.js` currently derives white G/S from APP and can replace it with FLARE from approach phase, A/P and height alone. Require valid approach guidance and applicable landing prerequisites. Keep autoland work separate.
+
+**Release checks** — Intercept from below at a controlled approach speed, first level in ALT and then in VNAV. Repeat APP-first and LOC-first, FMS and each verified receiver, exact center, delayed feedback, loss, retune, no G/S, LOC-only, RNAV G/P and re-approach. Require one transition to green LOC and G/S, a stable descent following the signal with no competing pitch writes, and no FLARE while VNAV SPD is active. Check command direction and decreasing deviation across multiple updates. Retest the pilot's higher-speed case separately. A green label alone cannot pass.
+
+### APP-02 · Escape LOC on go-around · second rollback commit
+
+- Exercise TO/GA from LOC with G/S armed, during capture and while tracking. `cancelApproachMode()` requires RNAV and ILS simultaneously. `handleTogaChanged()` clears lamps but does not perform the native LOC/APR release used by the disconnect logic. Audit pending LOC/GS events and the director states as well as native holds.
+- Give GA precedence in the same update. Clear incompatible approach commands once, reject late recapture until a new deliberate approach selection, retain valid FD/AP and missed-approach guidance, and test subsequent heading/LNAV selection at eligible heights. Verify single press, delayed native acknowledgement, new MCP clearance and a second approach.
+
+### APP-03 · VNAV selected-altitude overshoot · third rollback commit
+
+- Trace selected slot 3, managed constraints, native guard, target changes, and every pitch/VS writer through `altCapArm()`, `observeConstraints()` and `wtAltituteManager()`. Check stale managed targets and the continuous PATH capture bypass. Establish which altitude legally limits the current VNAV segment before further tuning the curve.
+- Test climbs and descents in VNAV SPD, PATH and ALT, both constraint orders, a moved MCP target, delayed feedback and altitude crossing between samples. Require stable capture of the limiting level with no repeated mode switching. With G/S tracking, setting a higher missed-approach altitude must not pull the aircraft off the beam. Repeat GA level-off separately.
+
+### References and review
+
+- LATAM B777 FCOM `25610915.pdf`, 4.20.14–4.20.19, PDF pp. 632–637. Follow Boeing LOC-before-G/S capture and GA mode rules. Use WT for software design.
+- [Working Title legacy packages](https://github.com/Working-Title-MSFS-Mods/fspackages) were archived in 2024. Compare [current APGSDirector](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/sdk/autopilot/directors/APGSDirector.ts), [Autopilot](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/sdk/autopilot/Autopilot.ts), [Garmin approach state handling](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/garminsdk/autopilot/GarminAutopilot.ts) and [APAltCapDirector](https://github.com/microsoft/msfs-avionics-mirror/blob/main/src/sdk/autopilot/directors/APAltCapDirector.ts). WT validates the signal separately, defaults to active LOC and absolute angular error at most 0.1° for activation, and deactivates PATH on G/S capture. Treat this threshold as a comparison point pending B77W testing.
+- [MSFS 2020 radio SimVars](https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Aircraft_SimVars/Aircraft_RadioNavigation_Variables.htm) distinguish NAV GLIDE SLOPE ERROR in degrees from NAV GSI in needle units.
+- Codex owns integration. Copilot can trace receivers and native events. AntiGravity can build the capture replay and failure cases. Pilot verifies in MSFS. Require the GA escape and altitude regression checks before declaring the approach stable.
 
 ## P1 · TOD-01 · Reliable pause before top of descent
 
