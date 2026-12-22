@@ -442,8 +442,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/B777RSNavModeSelector.js",
-      "size": 83885,
-      "date": 134424265014760967
+      "size": 86367,
+      "date": 134424283522898475
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/HoldsDirector.js",
@@ -472,8 +472,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/WT_VnavAutopilot.js",
-      "size": 74397,
-      "date": 134424273004756832
+      "size": 75134,
+      "date": 134424283005033487
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/ALT/B777_ALT.html",
@@ -817,8 +817,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_MainDisplay.js",
-      "size": 71343,
-      "date": 134423998985469213
+      "size": 72288,
+      "date": 134424283542764615
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/B777_FMC_MainDisplayDebug.js",
