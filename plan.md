@@ -1,6 +1,30 @@
 # B77W development plan
 
-**Version 0.9.6 · Reworked-AP-Logic · installed aircraft `4682b45`**
+**Version 0.9.13 · Reworked-AP-Logic · installed aircraft `8ddf29b`**
+
+## P1 · TOD-01 · Reliable pause before top of descent
+
+**Next feature priority, ahead of Auto Cruise. Research complete, implementation pending.** Keep the existing MISC switch and the pilot's saved preference. A pause must leave the flight plan, MCP, A/T, VNAV and flight phase alone.
+
+### What runs today
+
+- `B777_FMC_Misc.js` uses 2L for `PAUSE_AT_TD` and 2R for UNPAUSE. The restart message belongs to FP SYNC. Check that it clears when changing the pause option.
+- `B777_FMC_MainDisplay.js` updates `SaltyModules`. In `fpm/wtsdk.js`, `PauseAtTD` fires only when airborne and strictly between 2 and 5 NM remaining. A sample jump from 5.2 to 1.9 NM misses it. The package sets `L:B777_ALREADY_PAUSED` but has no reset writer for a second flight.
+- `WT_BaseVnav.js` publishes `L:WT_CJ4_TOD_REMAINING` in NM for both computed and advisory descent. Zero can mean missing or passed. The FMC also uses this value for its descent transition below 1 NM. Keep the pause controller read-only on these signals.
+
+### Developer references
+
+- Horizon 787-9 local source, `MFD789.GE.js` lines 188026–188155, `HsPauseAtTodSystem`. It polls once per second, converts WT metres to NM, persists a 5/10/15/20 NM selection and suppresses repeats by T/D leg index. The B77W already supplies NM. A route edit can renumber legs, so keep the fired state for the entire flight.
+- [FlyByWire flyPadOS](https://docs.flybywiresim.com/aircraft/common/flypados3/) defaults to 10 NM, shows standby and armed states, and provides a resume prompt. Leave its separate A/P disconnect protection out of this task.
+- [MSFS 2020 event reference](https://docs.flightsimulator.com/html/Programming_Tools/Event_IDs/Miscellaneous_Events.htm) documents explicit `PAUSE_ON` and `PAUSE_OFF`. Retain those commands and avoid a toggle that could resume a manual pause.
+
+### Proposed implementation and acceptance
+
+1. **Codex** — Extend the existing controller. Default OFF for new users. Propose 10 NM lead with 5, 10, 15 and 20 NM choices. Show the lead and OFF, STANDBY, ARMED or PAUSED on MISC. Apply changes immediately. Keep a manual resume option accessible during pause.
+2. **Copilot** — Trace the active plan, cruise phase, advisory validity, pause feedback and turnaround hooks. Require airborne cruise, an active destination and a fresh positive finite distance. Invalidate stale samples during route changes. Confirm advisory T/D against PROG and ND before allowing it to arm.
+3. **Codex** — Once armed, fire once at or inside the threshold, including skipped samples. Handle enabling inside the lead explicitly with a confirmation. Record the pause before sending the command, handle command failure and suppress repeats after resume, route edits or a CDU reload. Never auto-resume. Reset the fired state on a confirmed new ground departure via `commitGroundDeparture()`. Preserve the preference across flights.
+4. **AntiGravity** — Test exact boundaries, accelerated cruise, invalid and stale distances, voluntary early descent, route edits, manual pause, duplicate updates, reload, resume and a second flight without restarting MSFS. Assert no extra pause or flight-control commands.
+5. **Pilot** — At normal and accelerated sim rates compare the pause point against PROG/ND. Verify an accessible resume method, uninterrupted guidance after resume and one fresh pause on the return flight. Record any difference between the predicted and observed trigger distance.
 
 ## Cycle 06B.2 GE90 and FMC
 
