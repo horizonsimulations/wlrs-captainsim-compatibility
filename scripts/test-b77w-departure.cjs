@@ -409,6 +409,53 @@ function createHarness(skipScript = "") {
 
 // ============================================================================
 // TEST GROUP A — THRUST REDUCTION (FMC-01 / FMC-09)
+for (const armed of [true, false]) {
+    const h = createHarness();
+    const sel = h.fmc._navModeSelector;
+    const modes = () => h.writesFor('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET').map(w => w.unit);
+    h.fmc.getThrustTakeOffLimit = () => 97;
+    h.fmc.getThrustClimbLimit = () => 88;
+    h.fmc.currentFlightPhase = 2;
+    h.sim.armed = armed;
+    h.sim.alt = 5399;
+    h.sim.agl = 650;
+    h.fmc._takeoffBaro = 5000;
+    h.vars['L:AIRLINER_THR_RED_ALT'] = 6500;
+    h.vars['L:WT_CJ4_VNAV_ON'] = 0;
+    h.vars['L:AP_VNAV_ARMED'] = 1;
+    h.fmc._pendingVNAVActivation = true;
+    sel.isVNAVOn = false;
+    sel.currentVerticalActiveState = h.exp.V.TO;
+    sel.currentAutoThrottleStatus = armed ? h.exp.AT.HOLD : h.exp.AT.NONE;
+    h.clearLog();
+    h.tick();
+    assert.equal(sel.currentAutoThrottleStatus, armed ? h.exp.AT.HOLD : h.exp.AT.NONE);
+    assert.deepEqual(modes(), []);
+    h.sim.alt = 5400;
+    h.tick();
+    assert.equal(sel.currentVerticalActiveState, h.exp.V.FLC);
+    assert.equal(sel.currentAutoThrottleStatus, armed ? h.exp.AT.THRREF : h.exp.AT.NONE);
+    assert.deepEqual(modes(), armed ? [h.ctx.ThrottleMode.TOGA] : []);
+    h.sim.alt = 6499;
+    h.tick();
+    assert.equal(h.vars['AUTOPILOT THROTTLE MAX THRUST'], 0.97);
+    h.sim.alt = 6500;
+    h.tick();
+    h.tick();
+    assert.equal(h.vars['AUTOPILOT THROTTLE MAX THRUST'], 0.88);
+    assert.deepEqual(modes(), armed ? [h.ctx.ThrottleMode.TOGA, h.ctx.ThrottleMode.CLIMB] : []);
+    assert.deepEqual(h.writesFor('K:AP_N1_REF_SET').map(w => w.value), armed ? [97, 88] : []);
+    const beforeConstraint = modes();
+    const vertical = vm.runInContext('Object.create(WT_VerticalAutopilot.prototype)', h.ctx);
+    Object.assign(vertical, {
+        _navModeSelector: sel, _constraintStatus: 'OBSERVING_CLIMB',
+        _activeConstraintIndex: 3, _vnav: { flightplan: { activeWaypointIndex: 1 } },
+        checkAndSetManagedAltitude: () => false, checkAndSetTrackedAltitude() {}, setDonut() {}
+    });
+    vertical.observeConstraints();
+    assert.deepEqual(modes(), beforeConstraint, 'climb constraint must not restore TOGA');
+}
+record('A-THR-REF', 'A', 'D', 'HOLD to TO reference at 400 ft, then CLB at THR RED', 'PASS');
 // ============================================================================
 {
     // Synthetic airport matrix: sea level, 5000 ft, 8000 ft, below sea level (-1200 ft).
@@ -548,10 +595,10 @@ function createHarness(skipScript = "") {
     h.clearLog();
     h.tick(501);
     const tw = h.writesFor('AUTOPILOT THROTTLE MAX THRUST').map(w => w.value);
-    const toLim = h.fmc.getThrustTakeOffLimit() / 100;
-    record('A-VNAV-INACTIVE-THR-RED', 'A', 'B',
-        'Document behavior when VNAV is inactive above thrRed altitude',
-        `1 write=[${tw.map(v => v.toFixed(4)).join(', ')}] (always TO limit ${toLim.toFixed(4)} in phase<=TO when VNAV off; confirm intended vs FCOM)`);
+    assert.deepEqual(tw, [h.fmc.getThrustClimbLimit() / 100]);
+    assert.equal(h.writesFor('K:AP_N1_REF_SET').length, 0);
+    record('A-VNAV-INACTIVE-THR-RED', 'A', 'D',
+        'Update the limit without overriding manual thrust', 'CLB limit only');
 }
 
 // ============================================================================

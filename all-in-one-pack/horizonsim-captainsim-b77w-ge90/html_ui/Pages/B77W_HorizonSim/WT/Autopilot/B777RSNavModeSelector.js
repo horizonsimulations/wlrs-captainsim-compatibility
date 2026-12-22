@@ -1799,7 +1799,10 @@
      if (!Number.isFinite(mcpAlt) || !Number.isFinite(altitude)) return;
      if (mcpAlt > altitude) {
        if (this.isVNAVOn) {
-         this.activateThrustRefMode();
+         // At 400 ft VNAV restores THR REF with the limit still selected on EICAS.
+         const phase = SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number");
+         const departure = phase === FlightPhase.FLIGHT_PHASE_TAKEOFF || phase === FlightPhase.FLIGHT_PHASE_CLIMB;
+         this.activateThrustRefMode(!!(departure && this._fmc && this._fmc.departureUsesTakeoffThrust()));
          return;
        }
        this.currentAutoThrottleStatus = AutoThrottleModeState.THR;
@@ -1874,6 +1877,7 @@
    }
 
    activateThrustRefMode(takeoff = false) {
+     this._usingTakeoffReference = takeoff;
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", takeoff ? ThrottleMode.TOGA : ThrottleMode.CLIMB);

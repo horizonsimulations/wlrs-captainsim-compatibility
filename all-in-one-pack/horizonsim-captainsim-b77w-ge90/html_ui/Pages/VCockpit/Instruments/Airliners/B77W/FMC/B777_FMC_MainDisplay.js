@@ -1035,6 +1035,13 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         let n1 = this.getClimbThrustN1(temperature, altitude) - this.getThrustCLBMode() * 8.6;
         return n1;
     }
+    departureUsesTakeoffThrust() {
+        if (Simplane.getIsGrounded()) return true;
+        const altitude = Simplane.getAltitude();
+        const threshold = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
+        if (!Number.isFinite(altitude) || !Number.isFinite(threshold)) return undefined;
+        return altitude < threshold;
+    }
     publishThrustLimit(limit) {
         // An unavailable table cell must leave the last simulator limit intact.
         if (Number.isFinite(limit) && limit > 0) {
@@ -1141,7 +1148,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 }
                 else if (Number.isFinite(altitude) && altitude >= 400 && !Simplane.getIsGrounded()) {
                     this._pendingVNAVActivation = false;
-                    this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
+                    // VNAV engagement selects the actual A/T mode, including disarmed A/T.
                     this._navModeSelector.onNavChangedEvent('VNAV_PRESSED');
                 }
             }
@@ -1194,17 +1201,26 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             }
             const phase = this.currentFlightPhase;
             const managed = this.getIsVNAVActive();
-            if (phase < FlightPhase.FLIGHT_PHASE_TAKEOFF || (phase === FlightPhase.FLIGHT_PHASE_TAKEOFF && !managed)) {
+            if (phase < FlightPhase.FLIGHT_PHASE_TAKEOFF) {
                 this.publishThrustLimit(this.getThrustTakeOffLimit() / 100);
-            } else if (managed && (phase === FlightPhase.FLIGHT_PHASE_TAKEOFF || phase === FlightPhase.FLIGHT_PHASE_CLIMB)) {
-                const speed = phase === FlightPhase.FLIGHT_PHASE_TAKEOFF ? this.getTakeOffManagedSpeed() : this.getClbManagedSpeed();
-                if (Number.isFinite(speed) && speed > 0) this.setAPManagedSpeed(speed, Aircraft.B777);
+            } else if (phase === FlightPhase.FLIGHT_PHASE_TAKEOFF || phase === FlightPhase.FLIGHT_PHASE_CLIMB) {
+                if (managed) {
+                    const speed = phase === FlightPhase.FLIGHT_PHASE_TAKEOFF ? this.getTakeOffManagedSpeed() : this.getClbManagedSpeed();
+                    if (Number.isFinite(speed) && speed > 0) this.setAPManagedSpeed(speed, Aircraft.B777);
+                }
                 //Sets CLB Thrust when passing thrust reduction altitude
-                const altitude = Simplane.getAltitude();
-                const threshold = SimVar.GetSimVarValue("L:AIRLINER_THR_RED_ALT", "number");
-                if (Number.isFinite(altitude) && Number.isFinite(threshold)) {
-                    const takeoff = Simplane.getIsGrounded() || altitude < threshold;
-                    this.publishThrustLimit((takeoff ? this.getThrustTakeOffLimit() : this.getThrustClimbLimit()) / 100);
+                const takeoff = this.departureUsesTakeoffThrust();
+                if (takeoff !== undefined) {
+                    const limit = takeoff ? this.getThrustTakeOffLimit() : this.getThrustClimbLimit();
+                    this.publishThrustLimit(limit / 100);
+                    const selector = this._navModeSelector;
+                    // A new lever ceiling alone does not change an active N1 reference.
+                    if (!takeoff && Number.isFinite(limit) && limit > 0 && selector._usingTakeoffReference &&
+                        selector.currentAutoThrottleStatus === AutoThrottleModeState.THRREF &&
+                        selector.currentVerticalActiveState === VerticalNavModeState.FLC &&
+                        Simplane.getAutoPilotThrottleArmed()) {
+                        selector.activateThrustRefMode(false);
+                    }
                 }
             } else if (managed && phase === FlightPhase.FLIGHT_PHASE_CRUISE) {
                 this.setAPManagedSpeed(this.getCrzManagedSpeed(), Aircraft.B777);

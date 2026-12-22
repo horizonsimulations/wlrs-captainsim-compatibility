@@ -966,7 +966,12 @@ class WT_VerticalAutopilot {
                     this.checkAndSetTrackedAltitude(ConstraintStatus.OBSERVING_CLIMB);
                     this.setDonut(0, true);
                 }
-                Coherent.call('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET', ThrottleMode.TOGA);  //used to be nothing
+                // Keep the TOGA workaround only while takeoff reference is actually commanded.
+                if (this._navModeSelector._usingTakeoffReference &&
+                    this._navModeSelector.currentAutoThrottleStatus === AutoThrottleModeState.THRREF &&
+                    Simplane.getAutoPilotThrottleArmed() && !this._navModeSelector._togaAdvance) {
+                    Coherent.call('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET', ThrottleMode.TOGA);  //used to be nothing
+                }
                 break;
             case ConstraintStatus.LEVEL_CLIMB:
                 if (this._activeConstraintIndex < this._vnav.flightplan.activeWaypointIndex) {
