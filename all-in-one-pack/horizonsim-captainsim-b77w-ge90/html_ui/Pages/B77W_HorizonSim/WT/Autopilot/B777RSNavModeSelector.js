@@ -965,7 +965,7 @@
     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
     SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", demand / 100);
-    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, duration: 900, progress: 0, time: now };
+    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, duration: 3600, progress: 0, time: now };
   }
 
   checkTogaAdvance(now) {
