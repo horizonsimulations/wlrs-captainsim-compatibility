@@ -1225,16 +1225,28 @@ class WT_VerticalAutopilot {
         return false;
     }
 
+    get levelOffGain() { return 4; } // ft/min per foot
+    get levelOffLeadSeconds() { return 4; }
+
+    captureDistance() {
+        // Match the taper at entry and allow one second for mode and VS feedback.
+        const rate = Math.abs(this.verticalSpeed);
+        if (!Number.isFinite(rate) || rate === 0) return 0;
+        return Math.max(20, 10 + rate * (1 / this.levelOffGain + (this.levelOffLeadSeconds + 1) / 60));
+    }
+
     levelOffRate(error, ceiling) {
         const distance = Math.abs(error);
         if (distance <= 10) return 0;
+        // Previous damping:
         // Allow 1.5 seconds for the aircraft to shed its closing rate.
         // Never ask for a reversal before crossing the target.
         const vs = this.verticalSpeed;
         const closing = Number.isFinite(vs) ? Math.max(0, Math.sign(error) * vs) : 0;
-        const remaining = distance - 10 - closing / 40;
+        // Use the same lead through capture and hold to avoid a step at the transition.
+        const remaining = distance - 10 - closing * this.levelOffLeadSeconds / 60;
         if (remaining <= 0) return 0;
-        return Math.sign(error) * Math.min(ceiling, Math.round(8 * remaining));
+        return Math.sign(error) * Math.min(ceiling, Math.round(this.levelOffGain * remaining));
     }
 
     holdAltitude(targetAltitude = this._navModeSelector.pressureAltitudeTarget) {
@@ -1341,7 +1353,7 @@ class WT_VerticalAutopilot {
                         ? this.managedAltitude : this.selectedAltitude;
                     const current = this.indicatedAltitude;
                     if (!Number.isFinite(current) || !Number.isFinite(target)) return;
-                    if (target > current && target - current <= Math.max(20, 0.15 * Math.abs(this.verticalSpeed))) {
+                    if (target > current && target - current <= Math.max(20, this.captureDistance())) {
                         // Stay on the capture taper when the new level is already in range.
                         this._priorVerticalModeState.altitude = target;
                         this._altInterceptValues = false;
@@ -1468,7 +1480,7 @@ class WT_VerticalAutopilot {
                 //const interceptMargin = Math.abs(this.verticalSpeed) / 100;
                 //const interceptMargin = 1.2 * ((Math.abs(this.verticalSpeed) / 2) * ((Math.abs(this.verticalSpeed) / 100)/60));
                 //const temp = 60 * SimVar.GetSimVarValue("VELOCITY WORLD Y", "feet per second");
-                const interceptMargin = 0.15 * Math.abs(this.verticalSpeed);
+                const interceptMargin = this.captureDistance();
                 const altCaptureArmed = this.altCapArm(isClimb);
                 if (altCaptureArmed) {
                     switch (altCaptureArmed.mode) {

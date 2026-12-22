@@ -1099,7 +1099,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
     h.selector.currentVerticalActiveState = h.V.VS;
     h.selector._guidanceActive = true;
-    h.setAlt(9600);
+    h.setAlt(9200);
     h.sim.vs = 2000;
     h.stepSelector();
 
@@ -1124,7 +1124,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.vars['L:AP_VS_ACTIVE'], 0);
     assert.equal(h.vars['L:AP_SPD_ACTIVE'], 1);
     assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 1520);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], 427);
     if (h.vars['L:AP_ALT_HOLD_ACTIVE'] === 0) {
         noteFinding('ALTCAP-FLAG-01',
             'On the first tick of ALTSCAP, wtAltituteManager() sets L:AP_ALT_HOLD_ACTIVE = 1 (line 1413), then captureAltitude() calls ' +
@@ -1132,7 +1132,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     }
 
     // Taper steps toward 10000 ft.
-    for (const [alt, expectedVs] of [[9900, 320], [9950, 0], [9992, 0]]) {
+    for (const [alt, expectedVs] of [[9900, 0], [9950, 0], [9992, 0]]) {
         h.setAlt(alt);
         h.sim.now += 250;
         h.vertical.wtAltituteManager();
@@ -1158,6 +1158,8 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     h.vertical.storePriorVerticalModeState(h.V.FLC, 12000);
     h.selector.currentVerticalActiveState = h.V.ALTSCAP;
     h.setAlt(11970); // delta = -30 -> correction capped at 100 fpm
+    assert.equal(h.vertical.levelOffRate(12000 - h.sim.alt, 100), 67, 'gentle correction below ceiling');
+    h.setAlt(11960);
     h.sim.now += 250;
     h.vertical.wtAltituteManager();
     assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], 60000);
@@ -1170,7 +1172,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = -2000;
     h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
     h.selector.currentVerticalActiveState = h.V.VS;
-    h.setAlt(6400);
+    h.setAlt(6800);
     h.sim.vs = -2000;
     h.stepSelector();
 
@@ -1184,7 +1186,7 @@ console.log('PASS AP engagement, inhibits, basic mode capture, disconnect and cl
     assert.equal(h.selector.currentVerticalActiveState, h.V.ALTSCAP);
     assert.deepEqual({ ...h.vertical._priorVerticalModeState }, { mode: h.V.VS, value: -2000, altitude: 6000 });
 
-    for (const [alt, expectedVs] of [[6200, -1120], [6100, -320], [6050, 0], [6015, 0]]) {
+    for (const [alt, expectedVs] of [[6200, -227], [6100, 0], [6050, 0], [6015, 0]]) {
         h.setAlt(alt);
         h.sim.now += 250;
         h.vertical.wtAltituteManager();
@@ -1424,9 +1426,9 @@ console.log('PASS changing altitude targets during capture, bounds clamping and 
 
     // Symmetric deadband and clamped proportional correction around target 10000 ft.
     const cases = [
-        [-250, 1000], [-100, 720], [-55, 360], [-15, 40], [-10.1, 1],
+        [-300, 1000], [-250, 960], [-100, 360], [-55, 180], [-15, 20], [-10.2, 1],
         [-10, 0], [-5, 0], [0, 0], [5, 0], [10, 0],
-        [10.1, -1], [15, -40], [55, -360], [100, -720], [250, -1000]
+        [10.2, -1], [15, -20], [55, -180], [100, -360], [250, -960], [300, -1000]
     ];
     for (const [delta, expectedVs] of cases) {
         h.setAlt(10000 + delta);
@@ -2010,7 +2012,7 @@ function runTogaCaptureInterrupt(opts) {
     h.selector.currentVerticalActiveState = opts.mode;
 
     // Start outside the capture margin (0.15 * |vs|), then enter capture.
-    const margin = 0.15 * Math.abs(opts.vs);
+    const margin = h.vertical.captureDistance();
     h.setAlt(opts.initialMcp - margin - 250);
     h.tick(501);
     assert.equal(h.selector.currentVerticalActiveState, opts.mode, `${opts.id}: starts in ${opts.mode}`);
@@ -2108,7 +2110,7 @@ for (const scenario of [
 
     // Climb past 900 fpm toward missed-approach altitude 4000 ft, enter capture, then ATC clears to 8000 ft.
     h.sim.vs = 2100;
-    h.setAlt(3500);
+    h.setAlt(3200);
     h.tick(501);
     assert.equal(h.vars['AUTOPILOT FLIGHT LEVEL CHANGE'], 1);
     h.setAlt(3800);
@@ -2290,7 +2292,7 @@ for (const mode of ['TO', 'GA']) {
     h.setAlt(12040); // +40 ft drift -> -400 fpm correction
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1, 'drift correction must preserve ALT HOLD indication');
-    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -240);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], -120);
     h.setAlt(12005); // back inside +/-10 ft deadband
     h.tick(501);
     assert.equal(h.vars['L:AP_ALT_HOLD_ACTIVE'], 1);
@@ -2432,6 +2434,45 @@ if (t03ConfirmedFailures.length > 0) {
     console.error(`GUIDANCE REGRESSION: ${t03ConfirmedFailures.length} targeted confirmed defect(s) still reproduced.`);
     process.exitCode = 1;
 }
+
+// Start outside capture and simulate the delay between VS demand and aircraft response.
+for (const sign of [-1, 1]) {
+    for (const rate of [1000, 2000, 3500, 5000]) {
+        for (const lag of [3, 5, 7]) {
+            const h = setupExtended();
+            const target = 10000;
+            const label = (rate * sign) + ' fpm, ' + lag + ' s lag';
+            h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = target;
+            h.vars['AUTOPILOT VERTICAL HOLD VAR:1'] = sign * rate;
+            h.vars['AUTOPILOT VERTICAL HOLD'] = 1;
+            h.vars['AUTOPILOT VS SLOT INDEX'] = 1;
+            h.selector.currentVerticalActiveState = h.V.VS;
+            h.selector._guidanceActive = true;
+            h.setAlt(target - sign * (rate * 0.4 + 100));
+            h.sim.vs = sign * rate;
+            h.stepSelector();
+            let held = false;
+            for (let i = 0; i < 240; i++) {
+                h.sim.now += 500;
+                h.vertical.wtAltituteManager();
+                const mode = h.selector.currentVerticalActiveState;
+                if (!i) assert.equal(mode, h.V.VS, label);
+                if (held) assert.equal(mode, h.V.ALTS, label);
+                if (mode === h.V.ALTS) held = true;
+                const distance = sign * (target - h.sim.alt);
+                assert(distance >= -1, 'overshoot ' + label);
+                if (distance <= 70) assert(Math.abs(h.sim.vs) < 400, '70 ft ' + label);
+                if (distance <= 50) assert(Math.abs(h.sim.vs) < 300, '50 ft ' + label);
+                const slot = h.vars['AUTOPILOT VS SLOT INDEX'];
+                const command = h.vars['AUTOPILOT VERTICAL HOLD VAR:' + slot];
+                h.sim.vs += (command - h.sim.vs) * 0.5 / lag;
+                h.setAlt(h.sim.alt + h.sim.vs / 120);
+            }
+            assert(held && Math.abs(h.sim.alt - target) < 12, label);
+        }
+    }
+}
+console.log('PASS 24 level-offs at 10000 ft, 1000-5000 fpm, 3-7 seconds lag');
 
 // A lagged VS response exercises both directions through the capture/hold boundary.
 for (const sign of [-1, 1]) {
