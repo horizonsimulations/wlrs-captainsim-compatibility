@@ -1,3 +1,11 @@
+// Read the Boeing template's logical switch values, independent of animation direction.
+function b777BearingSource(index) {
+    const value = SimVar.GetSimVarValue("L:XMLVAR_NAV_AID_SWITCH_L" + index + "_State", "number");
+    if (value === 0) return NAV_AID_STATE.VOR;
+    if (value === 2) return NAV_AID_STATE.ADF;
+    return NAV_AID_STATE.OFF;
+}
+
 var Jet_NDCompass_Display;
 (function (Jet_NDCompass_Display) {
     Jet_NDCompass_Display[Jet_NDCompass_Display["NONE"] = 0] = "NONE";
@@ -561,9 +569,9 @@ class Jet_NDCompass extends HTMLElement {
                     this.course.classList.toggle('hide', true);
                 }
             }
-            let state1 = (this.forcedNavAid1 != undefined) ? this.forcedNavAid1 : Simplane.getAutoPilotNavAidState(this.aircraft, 1, 1);
+            let state1 = (this.forcedNavAid1 != undefined) ? this.forcedNavAid1 : b777BearingSource(1);
             this.updateBearing(1, state1);
-            let state2 = (this.forcedNavAid2 != undefined) ? this.forcedNavAid2 : Simplane.getAutoPilotNavAidState(this.aircraft, 1, 2);
+            let state2 = (this.forcedNavAid2 != undefined) ? this.forcedNavAid2 : b777BearingSource(2);
             this.updateBearing(2, state2);
         }
     }

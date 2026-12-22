@@ -462,7 +462,7 @@ class VORDMENavAid {
     update(_gps, _aircraft, _forcedNavAid) {
         this.gps = _gps;
         this.aircraft = _aircraft;
-        let state = (_forcedNavAid != undefined) ? _forcedNavAid : Simplane.getAutoPilotNavAidState(_aircraft, 1, this.index);
+        let state = (_forcedNavAid != undefined) ? _forcedNavAid : b777BearingSource(this.index);
         this.setState(state);
         if (this.currentState != NAV_AID_STATE.OFF) {
             let idValue = "";
