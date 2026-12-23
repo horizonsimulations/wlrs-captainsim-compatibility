@@ -315,6 +315,16 @@ class WT_VerticalAutopilot {
      * Update data if needed.
      */
     update() {
+        if (this._approachExitRevision !== this._navModeSelector.approachExitRevision) {
+            this._approachExitRevision = this._navModeSelector.approachExitRevision;
+            this.cancelGlideslope();
+            this.cancelGlidepath();
+            this._vnavPathStatus = VnavPathStatus.NONE;
+            this._pathInterceptStatus = PathInterceptStatus.NONE;
+            this._constraintStatus = ConstraintStatus.NONE;
+            this._altInterceptValues = false;
+            this._priorVerticalModeState = undefined;
+        }
         if (this.verticalMode === VerticalNavModeState.NONE) {
             this.resetGlideslopeTracking();
             this._glideslopeStatus = GlideslopeStatus.NONE;

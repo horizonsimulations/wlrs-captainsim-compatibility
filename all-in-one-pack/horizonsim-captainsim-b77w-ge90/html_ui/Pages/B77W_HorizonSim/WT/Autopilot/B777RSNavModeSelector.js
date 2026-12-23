@@ -1185,6 +1185,25 @@
   /**
    * Handles when the pitch ref changes in the sim.
    */
+  releaseApproachForGoAround() {
+    // Invalidate queued guidance before the selector publishes GA. The vertical
+    // director consumes the revision even if another pitch mode wins next tick.
+    this.approachExitRevision = (this.approachExitRevision || 0) + 1;
+    this._appPendingLocArm = false;
+    this._eventQueue = this._eventQueue.filter(event => ![
+      NavModeEvent.LOC_PRESSED, NavModeEvent.LOC_ACTIVE, NavModeEvent.GS_ACTIVE, NavModeEvent.GP_ACTIVE
+    ].includes(event));
+    this.currentLateralArmedState = LateralNavModeState.NONE;
+    this.currentArmedApproachVerticalState = VerticalNavModeState.NONE;
+    this.currentArmedVnavState = VerticalNavModeState.NONE;
+    this.glideslopeState = GlideslopeStatus.NONE;
+    this.glidepathState = GlidepathStatus.NONE;
+    SimVar.SetSimVarValue("K:AP_APR_HOLD_OFF", "number", 0);
+    SimVar.SetSimVarValue("K:AP_LOC_HOLD_OFF", "number", 0);
+    SimVar.SetSimVarValue("K:AP_PANEL_VS_OFF", "number", 0);
+    SimVar.SetSimVarValue("K:VS_SLOT_INDEX_SET", "number", 1);
+  }
+
   handleTogaChanged(pressed = false) {
     const active = !!this._inputDataStates.toga.state || pressed;
     if (!active) this._monitorTakeoffHold = false;
@@ -1209,7 +1228,11 @@
       }
     }
 
-    if (SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") === 2) {
+    const leavingApproach = !grounded && (this.currentLateralActiveState === LateralNavModeState.APPR ||
+        this.currentLateralArmedState === LateralNavModeState.APPR || this._appPendingLocArm ||
+        this.currentVerticalActiveState === VerticalNavModeState.GS || this.currentVerticalActiveState === VerticalNavModeState.GP ||
+        SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") || SimVar.GetSimVarValue("L:AP_LOC_ARMED", "bool"));
+    if (!leavingApproach && SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") === 2) {
       this.setProperAltitudeArmedState();
       return;
     }
@@ -1231,6 +1254,7 @@
           SimVar.SetSimVarValue("K:ALTITUDE_SLOT_INDEX_SET", "number", 2);
           SimVar.SetSimVarValue("K:VS_SLOT_INDEX_SET", "number", 1);
         }
+        if (leavingApproach) this.releaseApproachForGoAround();
         this.currentVerticalActiveState = VerticalNavModeState.GA;
         
         SimVar.SetSimVarValue("L:AP_APP_ARMED", "bool", 0);
@@ -1257,6 +1281,8 @@
       }
 
     } else {
+      // A momentary TO/GA switch release does not cancel airborne GA guidance.
+      if (!grounded && this.currentLateralActiveState === LateralNavModeState.GA) return;
       //SET LATERAL
       if (this.currentLateralActiveState === LateralNavModeState.TO || this.currentLateralActiveState === LateralNavModeState.GA) {
         if (SimVar.GetSimVarValue("L:WT_CJ4_HDG_ON", "number") == 1) {
@@ -1588,7 +1614,8 @@
   cancelApproachMode(cancelHeadingHold) {
     SimVar.SetSimVarValue("K:HEADING_SLOT_INDEX_SET", "number", 1);
 
-    if (this.approachMode === WT_ApproachType.RNAV && this.approachMode === WT_ApproachType.ILS) {
+    if ((this.approachMode === WT_ApproachType.RNAV && this.currentVerticalActiveState === VerticalNavModeState.GP) ||
+        (this.approachMode === WT_ApproachType.ILS && this.currentVerticalActiveState === VerticalNavModeState.GS)) {
       this.isVNAVOn = false;
       this.currentVerticalActiveState = VerticalNavModeState.PTCH;
 
@@ -1611,6 +1638,7 @@
     console.log("this.isAltitudeLocked " + this.isAltitudeLocked);
 
     if (this.isAltitudeLocked) {
+      if (this.currentVerticalActiveState === VerticalNavModeState.GA) return;
 
       if (!Simplane.getIsGrounded() && this._inputDataStates.toga.state &&
           (this.currentVerticalActiveState === VerticalNavModeState.TO || this.currentVerticalActiveState === VerticalNavModeState.GA)) {
@@ -1733,6 +1761,8 @@
    * Handles when the Glidepath state changes.
    */
   handleGPGSActivate() {
+    if (this.currentVerticalActiveState === VerticalNavModeState.GA ||
+        (this.glidepathState !== GlidepathStatus.GP_ACTIVE && this.glideslopeState !== GlideslopeStatus.GS_ACTIVE)) return;
 
     if (this.glidepathState === GlidepathStatus.GP_ACTIVE && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
       SimVar.SetSimVarValue("K:AP_PANEL_VS_HOLD", "number", 1);

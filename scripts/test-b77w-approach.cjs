@@ -821,7 +821,46 @@ test('20-OPPOSITE-SIGN-GS-ERROR-ALIGNMENT', () => {
     assert(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] < 0, 'Commands descent on opposite-sign SimVar');
 });
 
-console.log(`APP-01 APPROACH SUITE: ${passed.length} passed, ${failed.length} failed`);
+for (const capture of [false, true]) {
+    test('APP-02-RELEASE-' + (capture ? 'TRACKING' : 'ARMED'), () => {
+        const h = createApproachHarness();
+        const s = h.selector;
+        h.setIls(3, { gsi: capture ? 0 : -95, gsErrorDeg: capture ? 0 : -0.65, cdi: 0, dme: 4 });
+        s.currentLateralActiveState = h.exp.L.APPR;
+        h.pressApp();
+        h.step(500);
+        h.step(500);
+        assert.equal(s.currentVerticalActiveState === h.exp.V.GS, capture);
+        h.vars['AUTOPILOT APPROACH HOLD'] = 1;
+        h.clearWrites();
+        s.queueEvent('LOC_PRESSED');
+        s.queueEvent('gs_active');
+        h.fmc.onEvent('THROTTLE_TO_GA');
+        s.queueEvent('loc_active');
+        s.queueEvent('gs_active');
+        h.step(500);
+        s.handleTogaChanged(false);
+        h.step(500);
+        assert.equal(s.currentLateralActiveState, h.exp.L.GA);
+        assert.equal(s.currentVerticalActiveState, h.exp.V.GA);
+        assert.equal(h.vap._glideslopeStatus, h.exp.GS.NONE);
+        assert.equal(s.currentLateralArmedState, h.exp.L.NONE);
+        for (const name of ['AP_APR_HOLD', 'AP_LOC_HOLD']) {
+            assert.equal(h.writesFor('K:' + name + '_OFF').length, 1);
+            assert.equal(h.writesFor('K:' + name + '_ON').length, 0);
+        }
+        s.handleHDGPressed();
+        assert.equal(s.currentLateralActiveState, h.exp.L.HDG);
+        h.vars['AUTOPILOT APPROACH HOLD'] = 0;
+        s.currentVerticalActiveState = h.exp.V.ALT;
+        h.setIls(3, { gsi: 0, gsErrorDeg: 0, cdi: 0, dme: 5 });
+        h.pressApp();
+        for (let i = 0; i < 5; i++) h.step(500);
+        assert.equal(s.currentVerticalActiveState, h.exp.V.GS);
+    });
+}
+
+console.log(`B77W APPROACH SUITE: ${passed.length} passed, ${failed.length} failed`);
 for (const id of passed) console.log(`  [PASS] ${id}`);
 for (const f of failed) console.error(`  [FAIL] ${f.id}: ${f.err.message}`);
 if (failed.length > 0 && process.argv.includes('--stack')) console.error(failed[0].err.stack);
