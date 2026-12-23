@@ -1,10 +1,10 @@
 # B77W development plan
 
-**Version 0.9.14 · Reworked-AP-Logic · aircraft baseline `9a6a65b`**
+**Version 0.9.15 beta · Reworked-AP-Logic · aircraft baseline `2f3b4b6`**
 
 ## P0 · Approach recovery · G/S capture first
 
-**Planning only.** Repair ILS G/S capture before TOD-01, further climb tuning or autoland work. Keep the existing cockpit events, original comments and tested workarounds. Use separate rollback commits. Leave local throttle duration and VOR/ADF edits intact.
+**Beta verification.** APP-01 through APP-03 are in testing. Recheck RW22R divergence with green G/S and 5,000 ft selected using [the checklist](B77W-BETA-TEST.md). Verify sustained ILS G/S tracking before TOD-01, further climb tuning or autoland work. Keep the existing cockpit events, original comments and tested workarounds. Use separate rollback commits. Leave local throttle duration and VOR/ADF edits intact.
 
 **Pilot evidence** — RW09L, MCP 2,000 ft. One capture shows LOC and VNAV SPD active with G/S white, about 1,780 ft RA and 7.4 DME. Another shows LOC and VNAV SPD with FLARE white at about 1,070 ft RA. Neither shows active G/S. The images do not establish the receiver in use, the intercept direction or the precise instant of crossing. The reported VNAV ALT overshoot needs a separate replay from VNAV SPD.
 

@@ -9,13 +9,13 @@
   "title": "Horizon Simulations B777-300ER-GE90 mod",
   "manufacturer": "Boeing",
   "creator": "masterrob94, teevee",
-  "package_version": "0.9.14",
+  "package_version": "0.9.15",
   "minimum_game_version": "1.29.30",
   "release_notes": {
     "neutral": {
-      "LastUpdate": "",
+      "LastUpdate": "0.9.15 beta - AP response, ILS tracking, throttle override, EFIS selectors and cockpit displays.",
       "OlderHistory": ""
     }
   },
-  "total_package_size": "00000000000036913209"
+  "total_package_size": "00000000000036939547"
 }
