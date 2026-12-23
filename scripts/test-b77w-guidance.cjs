@@ -2860,13 +2860,16 @@ console.log('PASS both bearing labels and pointers through OFF, marker clearance
     assert(left < -4 && left > -20);
     assert(Math.abs(left - guide(0.5, 0, 450, 1.1)) < 0.01, 'same leg, same correction near fix');
     assert(Math.abs(left + guide(-0.5, 0, 450, 100)) < 0.01);
-    assert(guide(0.5, 350, 450, 100) > left, 'reduce intercept while closing');
+    assert(guide(0.5, 357, 450, 100) > left, 'reduce intercept while closing');
+    const established = guide(0.5, 350, 450, 100);
+    assert(established > -10 && established < -8, 'coast on a useful intercept without steepening');
+    assert(guide(0.1, 350, 450, 100) > -3, 'roll out before reaching the line');
     assert.equal(guide(0.5, 0, 450, 100, {}, false), undefined);
     assert(Math.abs(guide(0, 0, 200, 10, { windDirection: 90, windSpeed: 20, magVar: 3 }) - 2.739) < 0.01);
     for (const speed of [155, 250, 450]) {
         for (const dt of [0.1, 0.25, 0.5]) for (const initial of [0, -20]) {
             let x = 0.7, track = initial, rate = 0, peakOpposite = 0;
-            let direction = 0, reversals = 0;
+            let direction = 0, reversals = 0, bankedSeconds = 0, peakBank = 0, settledAt = 0;
             for (let t = 0; t < 150; t += dt) {
                 const cmd = guide(x, (track + 360) % 360, speed, 40 - t * speed / 3600);
                 const limit = 500 / speed;
@@ -2878,8 +2881,15 @@ console.log('PASS both bearing labels and pointers through OFF, marker clearance
                 }
                 track += dt * rate;
                 x += speed / 3600 * dt * Math.sin(track * Math.PI / 180);
+                // Coordinated-turn estimate in the mock only. Sim bank must be checked in flight.
+                const bank = Math.atan(Math.abs(rate) * speed / 1092) * 180 / Math.PI;
+                if (bank > 1) bankedSeconds += dt;
+                if (bank > 2 || Math.abs(x) > 0.03) settledAt = t;
+                peakBank = Math.max(peakBank, bank);
                 peakOpposite = Math.max(peakOpposite, -x);
             }
+            assert(bankedSeconds < 46 && settledAt < 80, 'excess bank or capture time ' + [speed, dt, initial, bankedSeconds, settledAt]);
+            if (initial === 0) assert(peakBank < 17, 'excess peak bank from parallel intercept');
             assert(reversals <= 1, 'LNAV repeated turn reversal');
             assert(peakOpposite < 0.02 && Math.abs(x) < 0.01, 'LNAV ' + [speed, dt, peakOpposite, x]);
         }

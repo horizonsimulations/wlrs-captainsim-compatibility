@@ -481,18 +481,27 @@ class LNavDirector {
 		let interceptAngle;
 		if (Number.isFinite(speed) && speed > 30) {
 			const nmPerSecond = speed / 3600;
-			const lookAhead = 20 + 4 * (Number.isFinite(fullDeflection) ? fullDeflection : 2);
+			const lookAhead = 8 + (Number.isFinite(fullDeflection) ? fullDeflection : 2);
 			// Frame-rate-independent ground-track closure damping (prevents stalling parallel off track or S-turning).
 			const trackError = Number.isFinite(planeState.trueTrack)
 				? ((planeState.trueTrack - dtk + 540) % 360) - 180 : 0;
 			const drift = nmPerSecond * Math.sin(trackError * Avionics.Utils.DEG2RAD);
 			// Scale damping smoothly by closure rate relative to deflection window; never zero out capture authority.
-			const projectedXtk = xtk + drift * 5;
+			const projectedXtk = xtk + drift * 3;
 			const angle = Math.atan2(projectedXtk, nmPerSecond * lookAhead) * Avionics.Utils.RAD2DEG;
 			// During a large fly-by turn, roll toward the outbound course first.
 			const blend = Math.min(1, Math.max(0, (Math.abs(trackError) - 20) / 50));
 			const captureWeight = 1 - blend * blend * (3 - 2 * blend);
-			interceptAngle = -30 * Math.tanh(angle / 30) * captureWeight;
+			// WT 787 uses the chord of a 22.5-degree bank turn tangent to the leg.
+			// Our heading servo adds roll lag. Start with 40% of that angle, but
+			// let an established intercept coast wings-level until rollout.
+			const tas = planeState.trueAirspeed > 30 ? planeState.trueAirspeed : speed;
+			const radius = AutopilotMath.turnRadius(tas, 22.5);
+			const tangent = Math.asin(Math.sqrt(Math.min(1, Math.abs(xtk) / (2 * radius)))) * Avionics.Utils.RAD2DEG;
+			const limit = Math.min(30, Math.max(0.4 * tangent, Math.abs(trackError)));
+			// Smoothly join the steady intercept to the near-line correction.
+			interceptAngle = limit > 0
+				? -angle * captureWeight / Math.pow(1 + Math.pow(angle / limit, 6), 1 / 6) : 0;
 		} else {
 			interceptAngle = AutopilotMath.interceptAngle(xtk, navSensitivity, 30);
 		}
