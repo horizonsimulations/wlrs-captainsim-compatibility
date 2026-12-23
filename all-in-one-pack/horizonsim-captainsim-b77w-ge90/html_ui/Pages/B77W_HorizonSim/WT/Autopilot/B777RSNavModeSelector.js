@@ -1216,6 +1216,13 @@
     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
     SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", demand / 100);
     this._togaAdvance = { grounded, demand, initial, last: initial.slice(), prevPhys: initial.slice(), read, elapsed: 0, duration: 3000, progress: 0, time: now };
+    // TO-1/TO-2 are engine speed targets. Keep lever authority until takeoff HOLD.
+    if (grounded && reference < 100 && this._fmc && typeof this._fmc.getThrustTakeOffMode === "function" &&
+        this._fmc.getThrustTakeOffMode() > 0) {
+      this._togaAdvance.trim = initial.map(position => ({ position, rate: 0 }));
+      this._usingTakeoffReference = true;
+      this._thrustRefN1 = reference;
+    }
   }
 
   disconnectAutoThrottle() {
@@ -1251,6 +1258,26 @@
     const end = Math.exp(-k);
     return ((1 + end) * t + (Math.exp(-k * t) - Math.exp(-k * (1 - t)) - 1 + end) / k)
       / (1 + end - 2 * (1 - end) / k);
+  }
+
+  trimTakeoffLever(r, i, dt, sweep) {
+    const engine = r.trim[i];
+    const n1 = SimVar.GetSimVarValue("ENG N1 RPM:" + (i + 1), "percent");
+    if (!Number.isFinite(n1) || n1 <= 0 || dt <= 0) {
+      engine.previous = undefined;
+      engine.rate = 0;
+      return engine.position;
+    }
+    // Estimate one second of spool response. Filter individual frame samples
+    // and limit trim speed so small corrections never look like a pilot pull.
+    const rate = engine.previous === undefined ? 0 : (n1 - engine.previous) / dt;
+    engine.previous = n1;
+    engine.rate += (1 - Math.exp(-dt / 0.14)) * (rate - engine.rate);
+    const error = r.demand - n1 - engine.rate;
+    const velocity = Math.max(-12, Math.min(34, 1.4 * error));
+    const ceiling = r.elapsed < r.duration ? sweep : Math.max(r.initial[i], r.demand);
+    engine.position = Math.max(0, Math.min(ceiling, engine.position + velocity * dt));
+    return engine.position;
   }
 
   checkTogaAdvance(now) {
@@ -1316,6 +1343,10 @@
       r.observed = actual;
       r.previousPeak = actual;
       r.observedAt = now;
+      if (r.trim) {
+        this.commandTogaThrust(true, now);
+        return;
+      }
       if (r.handedOff) {
         r.last = actual.slice();
         r.time = now;
@@ -1375,7 +1406,8 @@
     // lever, and stop permanently once it has reached demand or N1 is on target.
     // Yield both levers on a pullback or a manual push ahead of the sweep.
     // Yield both levers on a deliberate override beyond threshold (reverse disconnects above).
-    const expected = i => r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress;
+    const sweep = i => r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress;
+    const expected = i => r.trim ? r.trim[i].position : sweep(i);
     if (actual.some((value, i) => isPullback(value, i) || value > expected(i) + overridePush)) {
       enterManualOverride();
       return;
@@ -1383,7 +1415,8 @@
     trackPhysicalCatchup(expected);
     if (now === r.time) return;
     r.last = [expected(0), expected(1)];
-    r.elapsed = Math.min(r.duration, r.elapsed + Math.min(100, now - r.time));
+    const dtMs = Math.min(100, now - r.time);
+    r.elapsed = Math.min(r.duration, r.elapsed + dtMs);
     // Previous profile:
     // Blend linear travel with smoothstep for immediate motion and a softer handoff.
     // Integrate a quartic speed curve so travel starts and ends at rest
@@ -1392,11 +1425,11 @@
     r.progress = B777RSNavModeSelector.thrustProgress(r.elapsed / r.duration);
     r.time = now;
     for (let i = 0; i < 2; i++) {
-      const position = expected(i);
+      const position = r.trim ? this.trimTakeoffLever(r, i, dtMs / 1000, sweep(i)) : expected(i);
       const command = Math.round(position * 16383 / 100);
       const actualRaw = Math.round(actual[i] * 16383 / 100);
       // Below the override threshold, A/T keeps control (pushing up or recovering small nudges).
-      if (command > actualRaw || actual[i] > position + 1) {
+      if (command > actualRaw || actual[i] > position + (r.trim ? 0.05 : 1)) {
         if (this._fmc && this._fmc._throttleKeys) {
           Coherent.call("TRIGGER_KEY_EVENT", "THROTTLE" + (i + 1) + "_SET", true, command, 0, 0);
         } else {
@@ -1404,7 +1437,7 @@
         }
       }
     }
-    if (r.elapsed >= r.duration) {
+    if (!r.trim && r.elapsed >= r.duration) {
       r.handedOff = true;
       r.last = actual.map(value => Math.max(value, r.demand));
       this.activateThrustRefMode(true);

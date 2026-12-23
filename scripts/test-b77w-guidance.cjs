@@ -239,6 +239,44 @@ console.log('PASS cockpit and hardware TO/GA, delayed feedback, 50 kt inhibit, 8
 }
 console.log('PASS ground altitude lock, disarm during takeoff and airborne go-around');
 
+// Synthetic spool lag: 79.9% lever travel would give roughly 97% N1 here.
+for (const [target, frame] of [[79.9, 20], [79.9, 50], [89.9, 33]]) {
+    const { display, sim, vars, tick, hits, selector } = setup();
+    tick(1);
+    sim.ias = 0;
+    display.getThrustTakeOffMode = () => target < 85 ? 2 : 1;
+    display.getThrustTakeOffLimit = () => target;
+    const rpm = i => 'ENG N1 RPM:' + i;
+    const lever = i => 'GENERAL ENG THROTTLE LEVER POSITION:' + i;
+    for (const i of [1, 2]) vars[rpm(i)] = 22;
+    display.onEvent('THROTTLE_TO_GA');
+    let peak = 0;
+    for (let t = 0; t < 10000; t += frame) {
+        tick(frame);
+        for (const i of [1, 2]) {
+            vars[lever(i)] = (vars['K:THROTTLE' + i + '_SET'] || 0) * 100 / 16383;
+            const steady = 22 + (i === 1 ? 0.94 : 0.97) * vars[lever(i)];
+            vars[rpm(i)] += (steady - vars[rpm(i)]) * (1 - Math.exp(-frame / (i === 1 ? 800 : 1200)));
+            peak = Math.max(peak, vars[rpm(i)]);
+        }
+    }
+    assert(peak <= target + 1, 'peak N1 ' + peak);
+    for (const i of [1, 2]) assert(Math.abs(vars[rpm(i)] - target) < 0.6, 'final N1 ' + vars[rpm(i)]);
+    assert(!selector._togaAdvance.override);
+    const count = hits('K:THROTTLE1_SET');
+    if (frame === 20) {
+        vars[lever(1)] = vars[lever(2)] = 0;
+        tick(frame);
+    } else {
+        sim.ias = 81;
+        tick(500);
+    }
+    assert.equal(selector._togaAdvance, undefined);
+    tick(500);
+    assert.equal(hits('K:THROTTLE1_SET'), count);
+}
+
+console.log('PASS TO-1/TO-2 asymmetric spool lag, idle reject and 80 kt HOLD');
 for (const ground of [true, false]) {
     for (const limit of [92.5, NaN, 0, 104]) {
         const { sim, vars, display, hits, tick } = setup();
