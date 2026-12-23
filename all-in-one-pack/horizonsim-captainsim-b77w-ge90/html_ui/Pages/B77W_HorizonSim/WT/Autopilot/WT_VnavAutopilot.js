@@ -1109,6 +1109,16 @@ class WT_VerticalAutopilot {
             this._glideslopeStatus = GlideslopeStatus.GS_ACTIVE;
         }
 
+        // V/S can still capture the previous native altitude even with VNAV off.
+        // Use the existing descent guard in slot 2. Leave the MCP target in slot 3.
+        const guard = SimVar.GetSimVarValue("AUTOPILOT ALTITUDE LOCK VAR:2", "feet");
+        const slot = SimVar.GetSimVarValue("AUTOPILOT ALTITUDE SLOT INDEX", "number");
+        if (guard !== -5000 && guard !== -2000) {
+            this._navModeSelector.setSimAltitude(2, -5000);
+        }
+        if (slot !== 2) {
+            this._navModeSelector.setSimAltSlot(2);
+        }
         if (this.vsSlot != 2) {
             this.vsSlot = 2;
         }

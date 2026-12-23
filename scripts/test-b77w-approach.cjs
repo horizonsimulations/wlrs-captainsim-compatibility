@@ -684,6 +684,34 @@ for (const dt of [500, 250]) test('GS-DELAYED-CAPTURE-FROM-FLC-193KT-' + dt, () 
     assert(Math.abs(error) < 15, 'residual error ' + error);
 });
 
+test('GS-RW22R-RELEASE-STALE-ALTITUDE-AND-TRACK-ABOVE-BEAM', () => {
+    const h = createApproachHarness();
+    h.sim.gs = 135;
+    h.sim.alt = 1140;
+    h.sim.vs = 1000;
+    h.selector.currentLateralActiveState = h.exp.L.APPR;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'] = 1150;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 5000;
+    h.setIls(3, { gsi: 0, dme: 2.1 });
+    h.pressApp();
+    h.step(250);
+    h.step(250);
+    assert.equal(h.selector.currentVerticalActiveState, h.exp.V.GS);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE SLOT INDEX'], 2);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], -5000);
+    h.vars['AUTOPILOT ALTITUDE SLOT INDEX'] = 3;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'] = 60000;
+    h.setIls(3, { gsi: 119, gsErrorDeg: 1.2, dme: 1.9 });
+    for (let i = 0; i < 16; i++) h.step(250);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE SLOT INDEX'], 2);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:2'], -5000);
+    assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'], 5000);
+    assert(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] < -715);
+    h.clearWrites();
+    h.step(250);
+    assert.equal(h.writesFor('AP_ALT_VAR_SET_ENGLISH').length, 0);
+});
+
 test('GS-RESTORE-OVERWRITTEN-TARGET-WITHOUT-SPAM', () => {
     const h = createApproachHarness();
     h.sim.gs = 193;
