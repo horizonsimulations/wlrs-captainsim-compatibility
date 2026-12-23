@@ -293,6 +293,65 @@ for (const ground of [true, false]) {
     assert.equal(hits('K:THROTTLE1_SET'), 2, 'pilot pullback wins despite delayed feedback');
     assert.equal(vars['K:AP_N1_HOLD'], 0);
 }
+// Manual movement must be measured against feedback, even when the
+// hardware catch-up position never advanced from idle.
+for (const engine of [1, 2]) {
+    for (const handoff of [false, true]) {
+        const { selector, display, tick, vars, hits } = setup();
+        tick(1);
+        display.onEvent('THROTTLE_TO_GA');
+        const ramp = selector._togaAdvance;
+        for (let elapsed = 0; elapsed < ramp.duration * (handoff ? 1 : 0.75); elapsed += 50) {
+            tick(50);
+            for (const i of [1, 2]) {
+                vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = vars['K:THROTTLE' + i + '_SET'] * 100 / 16383;
+            }
+        }
+        const before = [1, 2].map(i => hits('K:THROTTLE' + i + '_SET'));
+        vars['GENERAL ENG THROTTLE LEVER POSITION:' + engine] -= 25;
+        tick(16);
+        assert(ramp.override, 'manual pull on either engine releases both levers');
+        assert.equal(vars['K:AP_N1_HOLD'], 0);
+        tick(400);
+        assert.deepEqual([1, 2].map(i => hits('K:THROTTLE' + i + '_SET')), before);
+        for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = 0;
+        tick(16);
+        tick(5500);
+        assert.equal(selector._togaAdvance, undefined, 'idle RTO cancels automatic regain');
+        assert.equal(vars['K:AP_N1_HOLD'], 0);
+        assert.deepEqual([1, 2].map(i => hits('K:THROTTLE' + i + '_SET')), before);
+    }
+}
+{
+    const { display, selector, tick, vars } = setup();
+    tick(1);
+    display.onEvent('THROTTLE_TO_GA');
+    const ramp = selector._togaAdvance;
+    const initial = ramp.initial.slice();
+    for (let elapsed = 0; elapsed < ramp.duration; elapsed += 50) {
+        tick(50);
+        for (const i of [1, 2]) {
+            vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = vars['K:THROTTLE' + i + '_SET'] * 0.6 * 100 / 16383;
+        }
+    }
+    assert.deepEqual(ramp.initial, initial, 'lagging feedback cannot move the curve origin');
+    for (const position of [62, 77, 91, 97, 95, 97]) {
+        for (const i of [1, 2]) vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = position;
+        tick(50);
+        assert.equal(ramp.override, undefined, 'forward catch-up and servo trim retain N1');
+    }
+    for (const position of [94, 91, 88]) {
+        vars['GENERAL ENG THROTTLE LEVER POSITION:1'] = position;
+        tick(16);
+    }
+    assert(ramp.override, 'a progressive pull must release N1');
+    assert.equal(vars['K:AP_N1_HOLD'], 0);
+    tick(4900);
+    assert.equal(vars['K:AP_N1_HOLD'], 0);
+    tick(150);
+    assert.equal(vars['K:AP_N1_HOLD'], 1, 'stationary non-idle override retains timed recovery');
+}
+console.log('PASS manual override on either lever, idle rejection, delayed hardware, servo trim and recovery');
 // Uneven frame pacing with a one-frame feedback delay on both levers.
 {
     const { display, selector, tick, vars, hits } = setup();

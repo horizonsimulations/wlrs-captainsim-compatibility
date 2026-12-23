@@ -1120,14 +1120,95 @@
       return;
     }
     const actual = [r.read(1), r.read(2)];
+    const phys = r.prevPhys || r.initial.slice();
+    // Measure the motion of each lever independently. A commanded position
+    // alone cannot tell us whether the simulator has applied it yet.
+    // Use a short peak window so several small steps of a manual pull count
+    // together, without comparing delayed feedback to a future command.
+    const peak = r.observed || r.initial;
+    if (r.observedAt === undefined || now - r.observedAt >= 180) {
+      r.previousPeak = peak;
+      r.observedAt = now;
+      r.observed = actual;
+    } else {
+      r.observed = actual.map((value, i) => Math.max(value, peak[i]));
+    }
+    const observed = peak.map((value, i) => Math.max(value, r.previousPeak[i]));
+    const wasPhysAdvanced = observed.some(value => value > 5) || phys.some(value => value > 5);
+    if (actual.some(value => !Number.isFinite(value) || value < 0) ||
+        (r.grounded && wasPhysAdvanced && actual[0] <= 2 && actual[1] <= 2)) {
+      this.disconnectAutoThrottle();
+      return;
+    }
+    const overridePullback = 8;
+    const overridePush = 10;
+    const overrideAfterHandoff = 10;
+    const overrideRegainMs = 5000;
+    // Real B777 A/T remains armed through a manual lever override (slip clutch).
+    // On non-motorized sim hardware, allow slowly moving a lagging physical lever
+    // forward to match A/T without triggering override (v0.8 behavior); yield on
+    // deliberate pullback below the tracked hardware position or push past target,
+    // then regain control after 5s without manual movement.
+    if (r.override) {
+      if (actual.some((value, i) => Math.abs(value - r.override.last[i]) > 1.5)) {
+        r.override.last = actual.slice();
+        r.override.since = now;
+        return;
+      }
+      if (now - r.override.since < overrideRegainMs) {
+        return;
+      }
+      r.override = undefined;
+      r.prevPhys = actual.slice();
+      r.observed = actual;
+      r.previousPeak = actual;
+      r.observedAt = now;
+      if (r.handedOff) {
+        r.last = actual.slice();
+        r.time = now;
+        this.activateThrustRefMode(r.grounded);
+        return;
+      }
+      r.initial = actual.slice();
+      r.last = actual.slice();
+      r.elapsed = 0;
+      r.progress = 0;
+      r.time = now;
+      return;
+    }
+    const enterManualOverride = () => {
+      r.override = { last: actual.slice(), since: now };
+      SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
+      if (r.grounded && Simplane.getIsGrounded() && Simplane.getAutoPilotTOGAActive()) {
+        SimVar.SetSimVarValue("K:AUTO_THROTTLE_TO_GA", "number", 0);
+      }
+    };
+    const isPullback = (value, i) => value < Math.max(phys[i], observed[i]) - overridePullback;
+    const trackPhysicalCatchup = refPos => {
+      for (let i = 0; i < 2; i++) {
+        // Only advance the physical high-water mark from lagging hardware reports,
+        // never from A/T servo output, so slow catch-up from idle never overrides A/T.
+        if (actual[i] < refPos(i) - 2 && actual[i] > phys[i]) {
+          phys[i] = actual[i];
+        }
+      }
+      r.prevPhys = phys;
+    };
     // After handoff, allow small N1 servo corrections while yielding to a
     // deliberate lever movement without requiring another TO/GA press.
+    // After handoff, allow small N1 servo corrections and slow physical catch-up
+    // while yielding to a deliberate pullback or push ahead of target.
     if (r.handedOff) {
-      if (actual.some((value, i) => Number.isFinite(value) && Math.abs(value - r.last[i]) > 4)) {
-        this.disconnectAutoThrottle();
-      } else if (now - r.time >= 180) {
-        r.last = actual;
-        r.time = now;
+      if (actual.some((value, i) => isPullback(value, i) || value > r.last[i] + overrideAfterHandoff)) {
+        enterManualOverride();
+      } else {
+        trackPhysicalCatchup(i => r.last[i]);
+        // Never pull r.last down on a lagging hardware sample, or the next A/T servo frame looks like a push override.
+        if (now - r.time >= 180 && actual.every((value, i) => value >= r.last[i] - 3)) {
+          r.last = actual.slice();
+          r.time = now;
+        }
       }
       return;
     }
@@ -1135,13 +1216,15 @@
     // A partial native write can win the first frame. Retry only the affected
     // lever, and stop permanently once it has reached demand or N1 is on target.
     // Yield both levers on a pullback or a manual push ahead of the sweep.
-    if (actual.some((value, i) => !Number.isFinite(value) || value < 0 ||
-        value < r.last[i] - 2 || value > r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress + 3)) {
-      this.disconnectAutoThrottle();
+    // Yield both levers on a deliberate override beyond threshold (reverse disconnects above).
+    const expected = i => r.initial[i] + Math.max(0, r.demand - r.initial[i]) * r.progress;
+    if (actual.some((value, i) => isPullback(value, i) || value > expected(i) + overridePush)) {
+      enterManualOverride();
       return;
     }
+    trackPhysicalCatchup(expected);
     if (now === r.time) return;
-    r.last = actual.map((value, i) => Math.max(value, r.last[i]));
+    r.last = [expected(0), expected(1)];
     r.elapsed = Math.min(r.duration, r.elapsed + Math.min(100, now - r.time));
     // Previous profile:
     // Blend linear travel with smoothstep for immediate motion and a softer handoff.
@@ -1151,9 +1234,11 @@
     r.progress = B777RSNavModeSelector.thrustProgress(r.elapsed / r.duration);
     r.time = now;
     for (let i = 0; i < 2; i++) {
-      const position = r.initial[i] + (r.demand - r.initial[i]) * r.progress;
+      const position = expected(i);
       const command = Math.round(position * 16383 / 100);
-      if (command > Math.round(actual[i] * 16383 / 100)) {
+      const actualRaw = Math.round(actual[i] * 16383 / 100);
+      // Below the override threshold, A/T keeps control (pushing up or recovering small nudges).
+      if (command > actualRaw || actual[i] > position + 1) {
         SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", command);
       }
     }
