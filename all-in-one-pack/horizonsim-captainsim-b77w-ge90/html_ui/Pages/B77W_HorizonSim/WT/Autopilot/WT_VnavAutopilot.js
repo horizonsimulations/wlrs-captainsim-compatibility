@@ -315,6 +315,9 @@ class WT_VerticalAutopilot {
      * Update data if needed.
      */
     update() {
+        if (!this.isVNAVOn || (this.verticalMode !== VerticalNavModeState.FLC && this.verticalMode !== VerticalNavModeState.PATH)) {
+            this._lastMcpSample = undefined;
+        }
         if (this._approachExitRevision !== this._navModeSelector.approachExitRevision) {
             this._approachExitRevision = this._navModeSelector.approachExitRevision;
             this.cancelGlideslope();
@@ -358,6 +361,12 @@ class WT_VerticalAutopilot {
         this._vnavState = this.checkVnavState();
         this._glidepathStatus = this.checkGlidepathStatus();
         this._glideslopeStatus = this.checkGlideslopeStatus();
+        // A captured MCP level must not be re-entered as PATH on the next update.
+        if (this.isVNAVOn && (this.verticalMode === VerticalNavModeState.ALTSCAP ||
+            this.verticalMode === VerticalNavModeState.ALTS)) {
+            this._vnavPathStatus = VnavPathStatus.NONE;
+            this._pathInterceptStatus = PathInterceptStatus.NONE;
+        }
         const gsOwnsVertical = this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE;
         switch (gsOwnsVertical ? VnavPathStatus.NONE : this._vnavPathStatus) {
             case VnavPathStatus.NONE:
@@ -413,6 +422,7 @@ class WT_VerticalAutopilot {
                     if (this.verticalMode !== VerticalNavModeState.FLC) {
                         this._navModeSelector.engageFlightLevelChange();
                     }
+                    break;
                 }
                 this.checkAndSetTrackedAltitude(this._vnavPathStatus);
                 this.followPath();
@@ -1456,7 +1466,15 @@ class WT_VerticalAutopilot {
         // console.log("this.currentAltitudeTracking " + this.currentAltitudeTracking);
         let targetAltitude = this.selectedAltitude;
         let mode = AltitudeState.SELECTED;
-        if (this.currentAltitudeTracking === AltitudeState.MANAGED && managedAltitude && managedAltitude > 0) {
+        // A continuous segment crosses its endpoint without leveling. Keep
+        // the MCP stop armed even while a through constraint is still cached.
+        const continuous = this.verticalMode === VerticalNavModeState.PATH &&
+            this._pathInterceptStatus === PathInterceptStatus.CONTINUOUS;
+        const direction = isClimb ? 1 : -1;
+        const ahead = direction * (managedAltitude - this.indicatedAltitude) >= 0;
+        const beforeMcp = direction * (this.selectedAltitude - managedAltitude) > 0;
+        if (!continuous && this.currentAltitudeTracking === AltitudeState.MANAGED &&
+            Number.isFinite(managedAltitude) && managedAltitude > 0 && ahead && beforeMcp) {
             targetAltitude = managedAltitude;
             mode = AltitudeState.MANAGED;
         }
@@ -1479,10 +1497,7 @@ class WT_VerticalAutopilot {
                 }
                 break;
             case VerticalNavModeState.PATH:
-                altCap.mode = this.currentAltitudeTracking;
-                altCap.altitude = targetAltitude;
                 return altCap;
-                break;
             case VerticalNavModeState.GA:
             case VerticalNavModeState.TO:
                 if (isClimb && this.indicatedAltitude < targetAltitude) {
@@ -1690,7 +1705,16 @@ class WT_VerticalAutopilot {
         if (this.altSlot !== SimAltitudeSlot.MANAGED) {
             this._navModeSelector.setSimAltSlot(2);
         }
-        const isClimb = this.isClimb();
+        const vnavSegment = this.isVNAVOn && (this.verticalMode === VerticalNavModeState.FLC ||
+            this.verticalMode === VerticalNavModeState.PATH);
+        const previous = this._lastMcpSample;
+        const current = this.indicatedAltitude;
+        const target = this.selectedAltitude;
+        const crossed = vnavSegment && previous && previous.mode === this.verticalMode && previous.target === target &&
+            (previous.altitude - target) * (current - target) <= 0 &&
+            Math.abs(current - target) <= Math.max(20, this.captureDistance());
+        this._lastMcpSample = vnavSegment ? { altitude: current, target, mode: this.verticalMode } : undefined;
+        const isClimb = crossed ? previous.altitude < target : this.isClimb();
         // Keep the native guard altitude on the original side through capture
         // and hold, even when measured vertical speed changes sign.
         const holding = [VerticalNavModeState.ALT, VerticalNavModeState.ALTS, VerticalNavModeState.ALTV,
@@ -1730,6 +1754,13 @@ class WT_VerticalAutopilot {
                 if (!this._priorVerticalModeState) {
                     this.setPriorVerticalModeState();
                     break;
+                }
+                // A closer MCP clearance during managed capture takes priority.
+                if (this.isVNAVOn && this.verticalMode === VerticalNavModeState.ALTVCAP &&
+                    Number.isFinite(target) && (target - current) * (target - this._priorVerticalModeState.altitude) <= 0) {
+                    this._priorVerticalModeState.altitude = target;
+                    this.verticalMode = VerticalNavModeState.ALTSCAP;
+                    this._altInterceptValues = false;
                 }
                 if (this.verticalMode === VerticalNavModeState.ALTSCAP && Number.isFinite(this.selectedAltitude) &&
                     Math.abs(this._priorVerticalModeState.altitude - this.selectedAltitude) >= 2) {
@@ -1773,6 +1804,12 @@ class WT_VerticalAutopilot {
                 //const interceptMargin = 1.2 * ((Math.abs(this.verticalSpeed) / 2) * ((Math.abs(this.verticalSpeed) / 100)/60));
                 //const temp = 60 * SimVar.GetSimVarValue("VELOCITY WORLD Y", "feet per second");
                 const interceptMargin = this.captureDistance();
+                if (crossed || (vnavSegment && current === target)) {
+                    this.storePriorVerticalModeState(this.verticalMode, target);
+                    this.verticalMode = VerticalNavModeState.ALTSCAP;
+                    this.captureAltitude(target);
+                    break;
+                }
                 const altCaptureArmed = this.altCapArm(isClimb);
                 if (altCaptureArmed) {
                     switch (altCaptureArmed.mode) {
@@ -1791,9 +1828,6 @@ class WT_VerticalAutopilot {
                         case AltitudeState.MANAGED:
                             if (this.altitudeArmedState !== VerticalNavModeState.ALTV) {
                                 this.altitudeArmedState = VerticalNavModeState.ALTV;
-                            }
-                            if (this.verticalMode === VerticalNavModeState.PATH && this._pathInterceptStatus === PathInterceptStatus.CONTINUOUS) {
-                                break;
                             }
                             if (isClimb && Math.abs(altCaptureArmed.altitude - this.indicatedAltitude) < interceptMargin) {
                                 this.storePriorVerticalModeState(this.verticalMode, altCaptureArmed.altitude);

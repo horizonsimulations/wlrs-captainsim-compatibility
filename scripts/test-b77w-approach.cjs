@@ -860,6 +860,104 @@ for (const capture of [false, true]) {
     });
 }
 
+for (const [mode, initial, vs, managed, continuous, expected] of [
+    ['PATH', 2250, -900, 2100, true, 2000],
+    ['PATH', 2250, -900, 2100, false, 2100],
+    ['PATH', 2250, -900, 3000, true, 2000],
+    ['FLC', 2250, -900, 1500, false, 2000],
+    ['FLC', 2250, -900, 2100, false, 2100],
+    ['FLC', 1750, 900, 1900, false, 1900],
+    ['FLC', 1750, 900, 3000, false, 2000]
+]) {
+    test(`APP-03-${mode}-${initial}-${managed}-TO-${expected}`, () => {
+        const h = createApproachHarness();
+        const s = h.selector;
+        s.isVNAVOn = true;
+        s.currentVerticalActiveState = h.exp.V[mode];
+        s.currentAltitudeTracking = h.exp.AltState.MANAGED;
+        s.managedAltitudeTarget = managed;
+        h.sim.vs = vs;
+        h.sim.alt = initial;
+        if (continuous) h.vap._pathInterceptStatus = 'CONTINUOUS';
+        const transitions = [];
+        for (let i = 0; i < 200; i++) {
+            h.sim.now += 500;
+            h.vnavMock.indicatedAltitude = h.sim.alt;
+            h.vap.wtAltituteManager();
+            const active = s.currentVerticalActiveState;
+            if (active !== transitions[transitions.length - 1]) transitions.push(active);
+            if (i === 0) assert.equal(h.vap._priorVerticalModeState.altitude, expected);
+            const command = h.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
+            if (i > 0) h.sim.vs += 0.25 * (command - h.sim.vs);
+            h.sim.alt += h.sim.vs / 120;
+            assert((h.sim.alt - expected) * Math.sign(vs) < 20);
+        }
+        assert.deepEqual(transitions, expected === 2000
+            ? [h.exp.V.ALTSCAP, h.exp.V.ALTS] : [h.exp.V.ALTVCAP, h.exp.V.ALTV]);
+        assert(Math.abs(h.sim.alt - expected) < 20);
+        assert.equal(s.pressureAltitudeTarget, expected);
+    });
+}
+
+test('APP-03-MCP-CHANGED-DURING-MANAGED-CAPTURE', () => {
+    const h = createApproachHarness();
+    const s = h.selector;
+    s.isVNAVOn = true;
+    s.currentVerticalActiveState = h.exp.V.FLC;
+    s.currentAltitudeTracking = h.exp.AltState.MANAGED;
+    s.managedAltitudeTarget = 2100;
+    h.sim.vs = -900;
+    h.vnavMock.indicatedAltitude = 2250;
+    h.vap.wtAltituteManager();
+    assert.equal(s.currentVerticalActiveState, h.exp.V.ALTVCAP);
+    s.selectedAlt1 = 2200;
+    h.vap.wtAltituteManager();
+    assert.equal(s.currentVerticalActiveState, h.exp.V.ALTSCAP);
+    assert.equal(h.vap._priorVerticalModeState.altitude, 2200);
+});
+
+test('APP-03-CROSSING-BETWEEN-SAMPLES', () => {
+    const h = createApproachHarness();
+    h.selector.isVNAVOn = true;
+    h.selector.currentVerticalActiveState = h.exp.V.FLC;
+    h.sim.vs = -100;
+    h.vnavMock.indicatedAltitude = 2050;
+    h.vap.wtAltituteManager();
+    h.vnavMock.indicatedAltitude = 1997;
+    h.vap.wtAltituteManager();
+    assert.equal(h.selector.currentVerticalActiveState, h.exp.V.ALTS);
+    assert.equal(h.selector.pressureAltitudeTarget, 2000);
+});
+
+test('APP-03-CONTINUOUS-PATH-TO-VNAV-ALT', () => {
+    const h = createApproachHarness();
+    const s = h.selector;
+    s.isVNAVOn = true;
+    s.currentVerticalActiveState = h.exp.V.PATH;
+    s.managedAltitudeTarget = 2100;
+    h.sim.vs = -900;
+    h.sim.alt = 2250;
+    h.vnavMock._vnavState = 'PATH';
+    h.vnavMock.trackPath = next => ({ fpa: 3, deviation: 0, endsLevel: false, fpta: next ? 1500 : 2100 });
+    h.vap._vnavPathStatus = h.exp.VPath.PATH_ACTIVE;
+    h.vap._pathInterceptStatus = 'INTERCEPTED';
+    h.step(500);
+    assert.equal(s.currentVerticalActiveState, h.exp.V.ALTSCAP);
+    assert.equal(h.vap._priorVerticalModeState.altitude, 2000);
+    for (let i = 0; i < 200; i++) {
+        h.step(500);
+        h.sim.vs += 0.25 * (h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] - h.sim.vs);
+        h.sim.alt += h.sim.vs / 120;
+        assert(h.sim.alt >= 1980);
+        assert([h.exp.V.ALTSCAP, h.exp.V.ALTS].includes(s.currentVerticalActiveState));
+    }
+    assert.equal(s.currentVerticalActiveState, h.exp.V.ALTS);
+    assert.equal(s.pressureAltitudeTarget, 2000);
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 1000;
+    h.step(500);
+    assert.equal(s.pressureAltitudeTarget, 2000);
+});
+
 console.log(`B77W APPROACH SUITE: ${passed.length} passed, ${failed.length} failed`);
 for (const id of passed) console.log(`  [PASS] ${id}`);
 for (const f of failed) console.error(`  [FAIL] ${f.id}: ${f.err.message}`);
