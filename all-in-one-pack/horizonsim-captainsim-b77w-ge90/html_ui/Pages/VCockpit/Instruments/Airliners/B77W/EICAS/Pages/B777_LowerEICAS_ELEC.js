@@ -46,9 +46,11 @@ var B777_LowerEICAS_ELEC;
 			// HS-DISP: ELEC-01. A missing or non-finite reading shows dashes and no CHG/DISCH (FCOM 10.40.2), never "NaN".
 			// Sign: a negative ELECTRICAL BATTERY LOAD is current into the battery (the WT G1000 ammeter shows 0 - LOAD as charge).
 			const loadValid = Number.isFinite(load);
-			this.querySelector("#" + prefix + "Volts").textContent = Number.isFinite(volts) ? volts.toFixed(0) : "--";
+			const voltsValid = Number.isFinite(volts);
+			this.querySelector("#" + prefix + "Volts").textContent = voltsValid ? volts.toFixed(0) : "--";
 			this.querySelector("#" + prefix + "Amps").textContent = loadValid ? amps.toString() : "--";
 			this.querySelector("#" + prefix + "Charge").textContent = !loadValid || amps === 0 ? "" : load < 0 ? "CHG" : "DISCH";
+			this.cls(prefix + "Box", "Off", !voltsValid || volts < 20);
 		}
 
 		// HS-DISP: ELEC-01. One generator test for the boxes and the distribution, the same one
@@ -147,7 +149,12 @@ var B777_LowerEICAS_ELEC;
 			this.cls("secExt", "Avail", secExt.avail);
 			const battOk = SimVar.GetSimVarValue("ELECTRICAL BATTERY VOLTAGE:1", "volts") >= 20;
 			const anyAc = lMain || rMain;
-			const set = (id, on) => { this.cls(id, "On", on); this.cls(id, "Off", !on); };
+			const set = (id, on) => {
+				this.cls(id, "On", on);
+				this.cls(id, "Off", !on);
+				this.cls(id + "Box", "On", on);
+				this.cls(id + "Box", "Off", !on);
+			};
 			// The package has no independent XFR or rectifier buses. Use each
 			// measured main as its own side's proxy, including genuine crossfeed.
 			set("leftXfr", lMain);
@@ -157,6 +164,16 @@ var B777_LowerEICAS_ELEC;
 			set("hotBatt", battOk);
 			set("captFlt", anyAc || battOk);
 			set("foFlt", anyAc || battOk);
+			this.cls("leftMainToXfr", "On", lMain);
+			this.cls("rightMainToXfr", "On", rMain);
+			this.cls("leftXfrToDc", "On", lMain);
+			this.cls("rightXfrToDc", "On", rMain);
+			this.cls("leftDcToCaptFlt", "On", lMain);
+			this.cls("rightDcToFoFlt", "On", rMain);
+			this.cls("mainBattToHotBatt", "On", battOk);
+			this.cls("hotBattToFlt", "On", battOk);
+			this.cls("hotBattToCaptFlt", "On", battOk);
+			this.cls("hotBattToFoFlt", "On", battOk);
 		}
 		updateDrive() {
 			//Drive btn is inop, so just watch the engine RPM to determine. Follows the panel.cfg
@@ -168,6 +185,11 @@ var B777_LowerEICAS_ELEC;
 			const running = Number.isFinite(n2) && n2 >= 70;
 			this.querySelector("#" + side + "DriveFault").style.visibility = running ? "hidden" : "visible";
 			this.querySelector("#" + side + "Drive").style.stroke = running ? "lime" : "white";
+			const driveShaft = this.querySelector("#" + side + "DriveToGen");
+			if (driveShaft) {
+				driveShaft.style.stroke = running ? "lime" : "white";
+				driveShaft.style.strokeWidth = running ? "3px" : "2px";
+			}
 		}
 	}
 	B777_LowerEICAS_ELEC.Display = Display;

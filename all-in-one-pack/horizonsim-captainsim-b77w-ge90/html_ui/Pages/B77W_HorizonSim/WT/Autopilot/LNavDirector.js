@@ -180,7 +180,11 @@ class LNavDirector {
 
 			if (!this.delegateToHoldsDirector(activeWaypoint) && activeWaypoint && previousWaypoint) {
 				this.generateGuidance(activeWaypoint, planeState, previousWaypoint, navSensitivity, navSensitivityScalar);
+			} else {
+				this.delegateToLocDirector();
 			}
+		} else {
+			this.delegateToLocDirector();
 		}
 	}
 
@@ -210,7 +214,7 @@ class LNavDirector {
 			const planeToActiveBearing = planeLatLon.initialBearingTo(activeLatLon);
 			const nextStartTrack = nextWaypoint ? activeLatLon.initialBearingTo(nextLatLon) : planeToActiveBearing;
 
-			const anticipationDistance = this.getAnticipationDistance(planeState, Avionics.Utils.diffAngle(planeToActiveBearing, nextStartTrack)) * 0.9;
+			const anticipationDistance = this.getAnticipationDistance(planeState, Avionics.Utils.diffAngle(planeToActiveBearing, nextStartTrack));
 			if (nextWaypoint && !nextWaypoint.isFlyover) {
 
 				if (distanceToActive < anticipationDistance) {
@@ -248,7 +252,8 @@ class LNavDirector {
 	 * @param {number} navSensitivityScalar The current nav sensitivity scalar.
 	 */
 	handleTurnCompleting(planeState, dtk, previousWaypoint, activeWaypoint, navSensitivity, navSensitivityScalar) {
-		const angleDiffToTarget = Avionics.Utils.diffAngle(planeState.trueHeading, dtk);
+		const currentTrack = Number.isFinite(planeState.trueTrack) ? planeState.trueTrack : planeState.trueHeading;
+		const angleDiffToTarget = Avionics.Utils.diffAngle(currentTrack, dtk);
 		if (Math.abs(angleDiffToTarget) < this.options.degreesRollout || this.navModeSelector.currentLateralActiveState !== LateralNavModeState.LNAV) {
 			this.state = LNavState.TRACKING;
 		} else {
@@ -292,10 +297,17 @@ class LNavDirector {
 		const armedState = this.navModeSelector.currentLateralArmedState;
 		const activeState = this.navModeSelector.currentLateralActiveState;
 
-		if ((armedState === LateralNavModeState.APPR || activeState === LateralNavModeState.APPR)
-			&& (this.navModeSelector.approachMode === WT_ApproachType.ILS || this.navModeSelector.lNavModeState === LNavModeState.NAV1 || this.navModeSelector.lNavModeState === LNavModeState.NAV2)) {
-			this.locDirector.update();
-			return this.locDirector.state === LocDirectorState.ACTIVE;
+		if (armedState === LateralNavModeState.APPR || activeState === LateralNavModeState.APPR) {
+			const hasIls = this.navModeSelector.approachMode === WT_ApproachType.ILS
+				|| this.navModeSelector.lNavModeState === LNavModeState.NAV1
+				|| this.navModeSelector.lNavModeState === LNavModeState.NAV2
+				|| (this.navModeSelector.approachMode !== WT_ApproachType.RNAV
+					&& typeof this.navModeSelector.resolveIlsReceiver === 'function'
+					&& this.navModeSelector.resolveIlsReceiver() !== null);
+			if (hasIls) {
+				this.locDirector.update();
+				return this.locDirector.state === LocDirectorState.ACTIVE;
+			}
 		}
 
 		return false;
@@ -310,7 +322,9 @@ class LNavDirector {
 	getAnticipationDistance(planeState, turnAngle) {
 		if (!(this.options.bankRate > 0) || !(planeState.trueAirspeed > 0) || !Number.isFinite(turnAngle) || turnAngle === 0) return 0;
 		const headwind = AutopilotMath.windComponents(planeState.trueHeading, planeState.windDirection, planeState.windSpeed).headwind;
-		const speed = planeState.trueAirspeed - headwind;
+		const speed = Number.isFinite(planeState.groundSpeed) && planeState.groundSpeed > 30
+			? planeState.groundSpeed
+			: planeState.trueAirspeed - headwind;
 		if (!Number.isFinite(speed) || speed <= 0 || !Number.isFinite(planeState.bankAngle)) return 0;
 		const turnRadius = AutopilotMath.turnRadius(speed, this.options.maxBankAngle);
 		//const turnRadius = LNavDirector.turnRadiusTest(planeState.trueAirspeed - headwind, this.options.maxBankAngle);
@@ -337,7 +351,7 @@ class LNavDirector {
 		const activeWaypoint = this.activeFlightPlan.getWaypoint(this.activeFlightPlan.activeWaypointIndex);
 
 		if (this.state === LNavState.TURN_COMPLETING) {
-			this.state === LNavState.TRACKING;
+			this.state = LNavState.TRACKING;
 		}
 
 		if (this.sequencingMode === FlightPlanSequencing.INHIBIT && !activeWaypoint.isRunway) {
@@ -458,30 +472,39 @@ class LNavDirector {
 		SimVar.SetSimVarValue('L:WT_CJ4_XTK', 'number', xtk);
 		SimVar.SetSimVarValue('L:WT_CJ4_DTK', 'number', correctedDtk);
 
-		const interceptAngle = AutopilotMath.interceptAngle(xtk, navSensitivity, 20);
+		const interceptAngle = AutopilotMath.interceptAngle(xtk, navSensitivity, 30);
 		const bearingToWaypoint = Avionics.Utils.computeGreatCircleHeading(planeState.position, legEnd);
 		const deltaAngle = Math.abs(Avionics.Utils.diffAngle(dtk, bearingToWaypoint));
-		const interceptRate = Math.sign(this.previousDeviation) === 1
-			? Math.max(this.previousDeviation - xtk, 0)
-			: -1 * Math.min(this.previousDeviation - xtk, 0);
 
 		const fullDeflection = LNavDirector.getFullDeflectionValue(navSensitivity, navSensitivityScalar);
-		const interceptRateScalar = Math.abs(xtk) < (fullDeflection / 2)
-			? 1 - Math.min(interceptRate / (fullDeflection / 10), 1)
-			: 1;
+		const prevXtk = Number.isFinite(LNavDirector.previousDeviation) ? LNavDirector.previousDeviation : xtk;
+		// Frame-rate-independent ground-track closure damping (prevents stalling parallel off track or S-turning).
+		let interceptRateScalar = 1;
+		if (Math.abs(xtk) < (fullDeflection / 2) && Number.isFinite(planeState.trueTrack) && Number.isFinite(planeState.groundSpeed) && planeState.groundSpeed > 30) {
+			const trackErrRad = Avionics.Utils.diffAngle(dtk, planeState.trueTrack) * Avionics.Utils.DEG2RAD;
+			const closingSign = xtk !== 0 ? -Math.sign(xtk) : 0;
+			const closingSpeed = Math.max(0, closingSign * planeState.groundSpeed * Math.sin(trackErrRad));
+			// Scale damping smoothly by closure rate relative to deflection window; never zero out capture authority.
+			const dampRatio = Math.min(closingSpeed / Math.max(fullDeflection * 35, 10), 0.75);
+			interceptRateScalar = 1 - dampRatio;
+		} else if (Number.isFinite(prevXtk) && Math.abs(xtk) < (fullDeflection / 2)) {
+			const interceptRate = Math.sign(prevXtk) === 1
+				? Math.max(prevXtk - xtk, 0)
+				: -1 * Math.min(prevXtk - xtk, 0);
+			interceptRateScalar = Math.max(0.25, 1 - Math.min(interceptRate / (fullDeflection / 10), 0.75));
+		}
 		const headingToSet = deltaAngle < Math.abs(interceptAngle) ? AutopilotMath.normalizeHeading(dtk + (interceptAngle * interceptRateScalar)) : bearingToWaypoint;
 		/*
 		console.log('Intercept angle: ' + interceptAngle);
 		console.log('delta angle: ' + deltaAngle);
-		console.log('Intercept rate: ' + interceptRate);
 		console.log('Intercept rate scalar: ' + interceptRateScalar);
 		console.log('DTK: ' + dtk);
 		console.log('XTK: ' + xtk);
 		console.log('Heading to set: ' + headingToSet);
 		 */
-		this.previousDeviation = xtk;
+		LNavDirector.previousDeviation = Number.isFinite(xtk) ? xtk : 0;
 
-		if (execute) {
+		if (execute && Number.isFinite(headingToSet)) {
 			LNavDirector.setCourse(headingToSet, planeState);
 		}
 	}
@@ -492,13 +515,28 @@ class LNavDirector {
 	 * @param {AircraftState} planeState The current state of the aircraft.
 	 */
 	static setCourse(degreesTrue, planeState) {
-		const currWindDirection = GeoMath.removeMagvar(planeState.windDirection, planeState.magVar);
-		const windCorrection = AutopilotMath.windCorrectionAngle(degreesTrue, planeState.trueAirspeed, currWindDirection, planeState.windSpeed);
+		if (!Number.isFinite(degreesTrue)) {
+			return;
+		}
+		// MSFS SDK: AMBIENT WIND DIRECTION is already degrees TRUE (do not remove magvar).
+		let windCorrection = 0;
+		if (Number.isFinite(planeState.trueAirspeed) && planeState.trueAirspeed > 30
+			&& Number.isFinite(planeState.windDirection) && Number.isFinite(planeState.windSpeed) && planeState.windSpeed > 0) {
+			windCorrection = AutopilotMath.windCorrectionAngle(degreesTrue, planeState.trueAirspeed, planeState.windDirection, planeState.windSpeed);
+			if (!Number.isFinite(windCorrection)) {
+				windCorrection = 0;
+			}
+		}
 
 		let targetHeading = AutopilotMath.normalizeHeading(degreesTrue - windCorrection);
-		targetHeading = GeoMath.correctMagvar(targetHeading, planeState.magVar);
+		if (Number.isFinite(planeState.magVar)) {
+			targetHeading = GeoMath.correctMagvar(targetHeading, planeState.magVar);
+		}
+		targetHeading = AutopilotMath.normalizeHeading(targetHeading);
 
-		Coherent.call('HEADING_BUG_SET', 2, targetHeading);
+		if (Number.isFinite(targetHeading)) {
+			Coherent.call('HEADING_BUG_SET', 2, targetHeading);
+		}
 	}
 
 	/**

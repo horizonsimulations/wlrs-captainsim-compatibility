@@ -74,6 +74,13 @@ b777-lower-eicas-elec #Distribution text.Lbl { fill: var(--eicasBlu); font-size:
 b777-lower-eicas-elec #Distribution text.BusName { fill: white; font-size: 16px; }
 b777-lower-eicas-elec #Distribution text.BusName.On { fill: lime; }
 b777-lower-eicas-elec #Distribution text.BusName.Off { fill: var(--eicasAmber); }
+b777-lower-eicas-elec #Distribution .BusBox { fill: black; stroke: white; stroke-width: 2px; }
+b777-lower-eicas-elec #Distribution .BusBox.On { stroke: lime; }
+b777-lower-eicas-elec #Distribution .BusBox.Off { stroke: var(--eicasAmber); }
+b777-lower-eicas-elec #Distribution .BattBox { fill: none; stroke: white; stroke-width: 2px; }
+b777-lower-eicas-elec #Distribution .BattBox.Off { stroke: var(--eicasAmber); }
+b777-lower-eicas-elec #Frame #Boxes rect.Unmonitored { stroke: var(--eicasGrei); stroke-width: 2px; stroke-dasharray: 4 3; }
+b777-lower-eicas-elec #Distribution .UnmonitoredLine { stroke: var(--eicasGrei); stroke-width: 1.5px; stroke-dasharray: 4 3; }
 /* HS-DISP: ELEC-02A. Bus tie breaker parts (FCOM 6.10.6-7). The group keeps the .Breaker rules above;
    each part sets its own paint so nothing green is inherited across an open breaker. Isolated is last
    so an amber ISLN breaker never shows a bridge even if On is also set. */

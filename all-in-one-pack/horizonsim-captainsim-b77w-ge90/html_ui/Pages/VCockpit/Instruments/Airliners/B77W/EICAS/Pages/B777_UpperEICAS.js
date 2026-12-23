@@ -217,30 +217,32 @@ var B777_UpperEICAS;
                 this.pressureInfo.style.visibility = "visible";
             }
             
-            this.querySelector("#CAB_ALT_Value").textContent = SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet").toFixed(0);
-            if (SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet") >= 8000) {
-                this.querySelector("#CAB_ALT_Value").style.fill = "#FFB000";
+            const cabAlt = SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet");
+            const cabAltEl = this.querySelector("#CAB_ALT_Value");
+            cabAltEl.textContent = cabAlt.toFixed(0);
+            if (cabAlt >= 10000) {
+                cabAltEl.style.fill = "red";
             }
-            else if (SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE", "Feet") >= 10000) {
-                this.querySelector("#CAB_ALT_Value").style.fill = "red";
+            else if (cabAlt >= 8000) {
+                cabAltEl.style.fill = "#FFB000";
             }
             else {
-                this.querySelector("#CAB_ALT_Value").style.fill = "white";
+                cabAltEl.style.fill = "white";
             }
-            this.querySelector("#RATE_Value").textContent = SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE RATE", "Feet").toFixed(0);
+            this.querySelector("#RATE_Value").textContent = SimVar.GetSimVarValue("PRESSURIZATION CABIN ALTITUDE RATE", "Feet per minute").toFixed(0);
 
             let deltaPValue = Math.abs(SimVar.GetSimVarValue("PRESSURIZATION PRESSURE DIFFERENTIAL", "psi"));
-
-            this.querySelector("#DELTAP_Value").textContent = deltaPValue.toFixed(1);
+            const deltaPEl = this.querySelector("#DELTAP_Value");
+            deltaPEl.textContent = deltaPValue.toFixed(1);
         
-            if (deltaPValue > 9.0) {
-                this.querySelector("#DELTAP_Value").style.fill = "#FFB000";
+            if (deltaPValue > 9.5) {
+                deltaPEl.style.fill = "red";
             }
-            if (deltaPValue > 9.5){
-                this.querySelector("#DELTAP_Value").style.fill = "red";
+            else if (deltaPValue > 9.0) {
+                deltaPEl.style.fill = "#FFB000";
             }
             else {
-                this.querySelector("#DELTAP_Value").style.fill = "white";
+                deltaPEl.style.fill = "white";
             }
             return;
         }

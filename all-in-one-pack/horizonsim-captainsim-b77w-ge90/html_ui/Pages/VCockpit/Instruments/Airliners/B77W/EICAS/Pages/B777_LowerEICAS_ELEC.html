@@ -8,8 +8,8 @@
                 <rect id="leftGen" x="062" y="330" rx="0.25" ry="0.25" width="30" height="37"/>  <!--L GEN-->
                 <rect id="rightGen" x="512" y="330" rx="0.25" ry="0.25" width="30" height="37"/>  <!--R GEN-->
 
-                <rect id="leftBackupGen" x="250" y="368" rx="0.25" ry="0.25" width="30" height="37"/>  <!--L EMER GEN-->
-                <rect id="rightBackupGen" x="350" y="368" rx="0.25" ry="0.25" width="30" height="37"/>  <!--R EMER GEN-->
+                <rect id="leftBackupGen" class="Unmonitored" x="240" y="372" rx="0.25" ry="0.25" width="30" height="37"/>  <!--L EMER GEN-->
+                <rect id="rightBackupGen" class="Unmonitored" x="330" y="372" rx="0.25" ry="0.25" width="30" height="37"/>  <!--R EMER GEN-->
                 
                 <rect id="leftDrive" x="057" y="378" rx="0.5" ry="0.5" width="40" height="40"/>  <!--L DRIVE-->
                 <rect id="rightDrive" x="507" y="378" rx="0.5" ry="0.5" width="40" height="40"/>  <!--R DRIVE-->
@@ -31,19 +31,17 @@
                 <text x="504" y="348" text-anchor="end">R GEN</text>
                 <text x="504" y="366" text-anchor="end">CTRL</text>
 
-                <text x="315" y="357" text-anchor="middle">BACKUP</text>
-                <text x="315" y="394" text-anchor="middle">GEN</text>
-                <text x="250" y="440">L</text>
-                <text x="350" y="440">R</text>
+                <text x="255" y="427" text-anchor="middle">L</text>
+                <text x="345" y="427" text-anchor="middle">R</text>
 
                 <text x="046" y="440">L DRIVE</text>
                 <text x="496" y="440">R DRIVE</text>
 
-                <text x="70" y="480">MAIN BATTERY</text>
+                <text x="128" y="478" text-anchor="middle">MAIN BATTERY</text>
                 <text x="55" y="500">VOLTS</text>
                 <text x="55" y="522">AMPS</text>
 
-                <text x="431" y="480">APU BATTERY</text>
+                <text x="480" y="478" text-anchor="middle">APU BATTERY</text>
                 <text x="409" y="500">VOLTS</text>
                 <text x="409" y="522">AMPS</text>
             </g>
@@ -59,6 +57,8 @@
             <g id="Line">
                 <line id="leftGenToLeftMain" x1="77" y1="330" x2="77" y2="245"></line>
                 <line id="rightGenToRightMain" x1="527" y1="330" x2="527" y2="245"></line>
+                <line id="leftDriveToGen" x1="77" y1="378" x2="77" y2="367"></line>
+                <line id="rightDriveToGen" x1="527" y1="378" x2="527" y2="367"></line>
 
                 <line id="leftMainToLeftUtils1" x1="114" y1="245" x2="114" y2="260"></line>
                 <line id="leftMainToLeftUtils2" x1="114" y1="260" x2="128" y2="260"></line>
@@ -73,9 +73,9 @@
             <!-- HS-DISP: ELEC-02A. The tie is split at the two breakers (FCOM 6.10.6) so no stroke
                  crosses an open breaker: leftTieArm (L drop to L BTB), tieBus (centre, between the
                  breakers, where APU/SEC/PRI join) and rightTieArm (R BTB to R drop). Each takes "On" alone. -->
-            <line id="leftTieArm" class="Bus" x1="83" y1="150" x2="134" y2="150"/>
+            <line id="leftTieArm" class="Bus" x1="85" y1="150" x2="134" y2="150"/>
             <line id="tieBus" class="Bus" x1="166" y1="150" x2="459" y2="150"/>
-            <line id="rightTieArm" class="Bus" x1="491" y1="150" x2="542" y2="150"/>
+            <line id="rightTieArm" class="Bus" x1="491" y1="150" x2="540" y2="150"/>
             <line id="leftTieDrop" class="Bus" x1="85" y1="150" x2="85" y2="220"/>
             <line id="rightTieDrop" class="Bus" x1="540" y1="150" x2="540" y2="220"/>
             <line id="apuToTie" class="Bus" x1="295" y1="41" x2="295" y2="150"/>
@@ -106,13 +106,40 @@
             <text class="Lbl" x="400" y="62" text-anchor="middle">PRI EXT</text>
             <rect id="secExt" class="Src" x="175" y="70" width="50" height="35"/>
             <text class="Lbl" x="200" y="62" text-anchor="middle">SEC EXT</text>
-            <text id="leftXfr" class="BusName" x="200" y="240" text-anchor="middle">L XFR</text>
-            <text id="rightXfr" class="BusName" x="400" y="240" text-anchor="middle">R XFR</text>
-            <text id="leftDc" class="BusName" x="200" y="290" text-anchor="middle">L DC</text>
-            <text id="hotBatt" class="BusName" x="300" y="290" text-anchor="middle">HOT BATT</text>
-            <text id="rightDc" class="BusName" x="400" y="290" text-anchor="middle">R DC</text>
-            <text id="captFlt" class="BusName" x="230" y="320" text-anchor="middle">CAPT FLT</text>
-            <text id="foFlt" class="BusName" x="370" y="320" text-anchor="middle">F/O FLT</text>
+            <rect id="leftXfrBox" class="BusBox" x="166" y="220" rx="6" ry="6" width="68" height="25"/>
+            <rect id="rightXfrBox" class="BusBox" x="366" y="220" rx="6" ry="6" width="68" height="25"/>
+            <rect id="leftDcBox" class="BusBox" x="166" y="273" rx="6" ry="6" width="68" height="25"/>
+            <rect id="hotBattBox" class="BusBox" x="254" y="273" rx="6" ry="6" width="92" height="25"/>
+            <rect id="rightDcBox" class="BusBox" x="366" y="273" rx="6" ry="6" width="68" height="25"/>
+            <rect id="captFltBox" class="BusBox" x="152" y="314" rx="6" ry="6" width="84" height="25"/>
+            <rect id="foFltBox" class="BusBox" x="364" y="314" rx="6" ry="6" width="84" height="25"/>
+            <rect id="mainBattBox" class="BattBox" x="38" y="458" rx="4" ry="4" width="180" height="78"/>
+            <rect id="apuBattBox" class="BattBox" x="390" y="458" rx="4" ry="4" width="180" height="78"/>
+            <line id="leftMainToXfr" class="Bus" x1="125" y1="232.5" x2="166" y2="232.5"/>
+            <line id="rightMainToXfr" class="Bus" x1="500" y1="232.5" x2="434" y2="232.5"/>
+            <line id="leftXfrToDc" class="Bus" x1="200" y1="245" x2="200" y2="273"/>
+            <line id="rightXfrToDc" class="Bus" x1="400" y1="245" x2="400" y2="273"/>
+            <line id="leftDcToCaptFlt" class="Bus" x1="200" y1="298" x2="200" y2="314"/>
+            <line id="rightDcToFoFlt" class="Bus" x1="400" y1="298" x2="400" y2="314"/>
+            <line id="hotBattToFlt" class="Bus" x1="300" y1="298" x2="300" y2="326.5"/>
+            <line id="hotBattToCaptFlt" class="Bus" x1="300" y1="326.5" x2="236" y2="326.5"/>
+            <line id="hotBattToFoFlt" class="Bus" x1="300" y1="326.5" x2="364" y2="326.5"/>
+            <path id="mainBattToHotBatt" class="Bus" fill="none" d="M218 497 H300 V326.5"/>
+            <!-- Unmonitored structural links for backup generators (no independent SimVars in package) -->
+            <path id="leftDriveToBackup" class="UnmonitoredLine" fill="none" d="M97 414 H228 V390 H240"/>
+            <path id="rightDriveToBackup" class="UnmonitoredLine" fill="none" d="M507 414 H372 V390 H360"/>
+            <path id="leftBackupToXfr" class="UnmonitoredLine" fill="none" d="M245 372 V232.5 H234"/>
+            <path id="rightBackupToXfr" class="UnmonitoredLine" fill="none" d="M355 372 V232.5 H366"/>
+            <rect x="274" y="371" width="52" height="39" fill="black"/>
+            <text class="Lbl" x="300" y="387" text-anchor="middle">BACKUP</text>
+            <text class="Lbl" x="300" y="405" text-anchor="middle">GEN</text>
+            <text id="leftXfr" class="BusName" x="200" y="238" text-anchor="middle">L XFR</text>
+            <text id="rightXfr" class="BusName" x="400" y="238" text-anchor="middle">R XFR</text>
+            <text id="leftDc" class="BusName" x="200" y="291" text-anchor="middle">L DC</text>
+            <text id="hotBatt" class="BusName" x="300" y="291" text-anchor="middle">HOT BATT</text>
+            <text id="rightDc" class="BusName" x="400" y="291" text-anchor="middle">R DC</text>
+            <text id="captFlt" class="BusName" x="194" y="332" text-anchor="middle">CAPT FLT</text>
+            <text id="foFlt" class="BusName" x="406" y="332" text-anchor="middle">F/O FLT</text>
         </g>
 
         <g id="Values">

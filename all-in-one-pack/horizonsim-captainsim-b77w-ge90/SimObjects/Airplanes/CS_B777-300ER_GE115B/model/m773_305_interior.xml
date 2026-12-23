@@ -2511,8 +2511,9 @@
 
           <UseTemplate Name="ASOBO_BOEING_Push_CANCRCL_Template">
             <ID>1</ID>
-            <NODE_ID>G05_019_SW2</NODE_ID>
-            <ANIM_NAME>G05_019_SW2</ANIM_NAME>  <!--no anim-->
+            <!--no anim-->
+            <NODE_ID>eicas_push_canc_rcl</NODE_ID>
+            <ANIM_NAME>eicas_push_canc_rcl</ANIM_NAME>
           </UseTemplate>
 
         </Component>

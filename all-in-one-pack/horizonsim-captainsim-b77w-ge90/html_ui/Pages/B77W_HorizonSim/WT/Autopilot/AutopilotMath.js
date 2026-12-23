@@ -30,8 +30,10 @@ class AutopilotMath {
 		let absInterceptAngle = Math.min(Math.pow(Math.abs(xtk) * 20, 1.35) * sensitivityModifier, maxAngle);
 
 		//If we still have some XTK, bake in a minimum intercept angle to keep us on the line
+		// Smooth proportional floor avoids the 3° step limit cycle across the magenta line at high cruise speeds.
 		if (Math.abs(xtk) > minimumXtk) {
-			absInterceptAngle = Math.max(absInterceptAngle, minimumInterceptAngle);
+			const scaledMin = Math.min(minimumInterceptAngle, (Math.abs(xtk) / (minimumXtk * 6)) * minimumInterceptAngle);
+			absInterceptAngle = Math.max(absInterceptAngle, scaledMin);
 		}
 
 		const interceptAngle = xtk < 0 ? absInterceptAngle : -1 * absInterceptAngle;
@@ -47,8 +49,12 @@ class AutopilotMath {
 	 * @returns {number} The calculated wind correction angle.
 	 */
 	static windCorrectionAngle(course, airspeedTrue, windDirection, windSpeed) {
+        if (!Number.isFinite(airspeedTrue) || airspeedTrue <= 0 || !Number.isFinite(windSpeed) || !Number.isFinite(windDirection) || !Number.isFinite(course)) {
+            return 0;
+        }
         const currCrosswind = windSpeed * (Math.sin((course * Math.PI / 180) - (windDirection * Math.PI / 180)));
-        const windCorrection = 180 * Math.asin(currCrosswind / airspeedTrue) / Math.PI;
+        const ratio = Math.max(-0.95, Math.min(0.95, currCrosswind / airspeedTrue));
+        const windCorrection = 180 * Math.asin(ratio) / Math.PI;
         return windCorrection;
     }
 

@@ -592,12 +592,33 @@
   handleGrounded() {
     if (this._inputDataStates.grounded.state) {
       this._pendingHoldFrom = undefined;
-      if (this.currentVerticalActiveState === VerticalNavModeState.FLC) {
-        this.currentVerticalActiveState = this._guidanceActive ? VerticalNavModeState.TO : VerticalNavModeState.NONE;
-        this.vnavOff();
-      }
+      this._appPendingLocArm = false;
+      this.currentLateralArmedState = LateralNavModeState.NONE;
+      this.currentArmedApproachVerticalState = VerticalNavModeState.NONE;
+      this.currentArmedAltitudeState = VerticalNavModeState.NONE;
+      this.currentArmedVnavState = VerticalNavModeState.NONE;
       SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
       SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 0);
+      SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
+
+      // Preserve active autoland LOC + G/S so FLARE/ROLLOUT remain annunciated until A/P disconnect.
+      const autolandActive = Simplane.getAutoPilotActive()
+        && this.currentLateralActiveState === LateralNavModeState.APPR
+        && this.currentVerticalActiveState === VerticalNavModeState.GS;
+      if (!autolandActive) {
+        this.vnavOff();
+        this.cancelLnavForHeading();
+        this.endHeadingRollout();
+        this.currentLateralActiveState = this._guidanceActive ? LateralNavModeState.TO : LateralNavModeState.ROLL;
+        this.currentVerticalActiveState = this._guidanceActive ? VerticalNavModeState.TO : VerticalNavModeState.NONE;
+        SimVar.SetSimVarValue("L:AP_APP_ARMED", "number", 0);
+        SimVar.SetSimVarValue("L:AP_LOC_ARMED", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_HDG_ON", "number", 0);
+        SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_VS_ON", "number", 0);
+        SimVar.SetSimVarValue("L:AP_VS_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
+      }
     }
     // if (this._inputDataStates.grounded.state) {
     //   switch (this.currentLateralActiveState) {
@@ -1194,7 +1215,7 @@
     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
     SimVar.SetSimVarValue("AUTOPILOT THROTTLE MAX THRUST", "number", demand / 100);
-    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), read, elapsed: 0, duration: 3600, progress: 0, time: now };
+    this._togaAdvance = { grounded, demand, initial, last: initial.slice(), prevPhys: initial.slice(), read, elapsed: 0, duration: 3000, progress: 0, time: now };
   }
 
   disconnectAutoThrottle() {
@@ -1925,7 +1946,8 @@
           this.engageVerticalSpeed(2);
           break;
         case VerticalNavModeState.FLC:
-          this.engageFlightLevelChange();
+          // Keep native FLC active without re-running activateThrustMode() on altitude-lock feedback.
+          this.ensureFlightLevelChange();
           break;
         }
     }
@@ -2182,7 +2204,15 @@
      const mcpAlt = SimVar.GetSimVarValue("AUTOPILOT ALTITUDE LOCK VAR:3", "feet");
      const altitude = Simplane.getAltitude();
      if (!Number.isFinite(mcpAlt) || !Number.isFinite(altitude)) return;
-     if (mcpAlt > altitude) {
+     const altDelta = mcpAlt - altitude;
+     if (Math.abs(altDelta) <= 50) {
+       // Avoid slamming THR REF / IDLE on baro jitter right at the selected altitude.
+       if (!Simplane.getIsGrounded()) {
+         this.activateSpeedMode();
+       }
+       return;
+     }
+     if (altDelta > 0) {
        if (this.isVNAVOn) {
          // At 400 ft VNAV restores THR REF with the limit still selected on EICAS.
          const phase = SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number");
@@ -2192,7 +2222,7 @@
        }
        this.currentAutoThrottleStatus = AutoThrottleModeState.THR;
        this.setReferenceThrust(false, 80);
-     } else if (mcpAlt < altitude) {
+     } else {
        if (this.isEarlyDescent) {
          // Preserve the existing shallow VNAV descent schedule.
          this.currentAutoThrottleStatus = AutoThrottleModeState.THR;
@@ -2258,7 +2288,11 @@
      }
      this.setAPSpeedHoldMode();
      if (!this._servoOverride) Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.AUTO);
-     SimVar.SetSimVarValue("K:AP_PANEL_SPEED_ON", "Number", 1);	
+     if (Simplane.getAutoPilotMachModeActive()) {
+       SimVar.SetSimVarValue("K:AP_PANEL_MACH_ON", "Number", 1);
+     } else {
+       SimVar.SetSimVarValue("K:AP_PANEL_SPEED_ON", "Number", 1);
+     }
    }
 
    beginClimbThrust(limit, now) {
@@ -2294,7 +2328,10 @@
        r.last = Math.round(reference);
        SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", r.last);
      }
-     if (progress >= 1) this._climbRamp = undefined;
+     if (progress >= 1) {
+       this._thrustRefN1 = r.limit;
+       this._climbRamp = undefined;
+     }
    }
 
    activateThrustRefMode(takeoff = false) {

@@ -312,25 +312,43 @@
 			<And>
 					<Simvar name="SIM ON GROUND" unit="Bool"/>
 				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
+					<Lower>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+					</Lower>
+				</Or>
+				<Or>
 					<Lower>
 						<Simvar name="RUDDER TRIM" unit="Radians"/>
-						<Constant>0</Constant>
+						<Constant>-0.035</Constant>
 					</Lower>
 					<Greater>
 						<Simvar name="RUDDER TRIM" unit="Radians"/>
-						<Constant>0</Constant>
+						<Constant>0.035</Constant>
 					</Greater>
 				</Or>
 				<Or>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:1" unit="Percent"/>
-						<Constant>75</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:2" unit="Percent"/>
-						<Constant>75</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
 			</And>
 			</Condition>
 		</Annunciation>
@@ -341,20 +359,44 @@
 			<Condition>
 			<And>
 					<Simvar name="SIM ON GROUND" unit="Bool"/>
+				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
 					<Lower>
-						<Simvar name="FLAPS HANDLE PERCENT" unit="Percent"/>
-						<Constant>33</Constant>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
 					</Lower>
+				</Or>
+				<Or>
+					<Lower>
+						<Simvar name="FLAPS HANDLE INDEX" unit="number"/>
+						<Constant>2</Constant>
+					</Lower>
+					<Greater>
+						<Simvar name="FLAPS HANDLE INDEX" unit="number"/>
+						<Constant>4</Constant>
+					</Greater>
+				</Or>
 				<Or>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:1" unit="Percent"/>
-						<Constant>55</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:2" unit="Percent"/>
-						<Constant>55</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
 			</And>
 			</Condition>
 		</Annunciation>
@@ -365,20 +407,44 @@
 			<Condition>
 			<And>
 					<Simvar name="SIM ON GROUND" unit="Bool"/>
+				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
+					<Lower>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+					</Lower>
+				</Or>
+				<Or>
 					<Greater>
 						<Simvar name="SPOILERS HANDLE POSITION" unit="Position"/>
 						<Constant>0</Constant>
 					</Greater>
+					<Equal>
+						<Simvar name="SPOILERS ARMED" unit="Bool"/>
+						<Constant>1</Constant>
+					</Equal>
+				</Or>
 				<Or>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:1" unit="Percent"/>
-						<Constant>80</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:2" unit="Percent"/>
-						<Constant>80</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
 			</And>
 			</Condition>
 		</Annunciation>
@@ -389,6 +455,16 @@
 			<Condition>
 			<And>
 					<Simvar name="SIM ON GROUND" unit="Bool"/>
+				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
+					<Lower>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+					</Lower>
+				</Or>
 				<Or>
 					<GreaterEqual>
 						<Simvar name="ELEVATOR TRIM PCT" unit="Percent"/>
@@ -401,14 +477,22 @@
 				</Or>
 				<Or>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:1" unit="Percent"/>
-						<Constant>80</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:2" unit="Percent"/>
-						<Constant>80</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
 			</And>
 			</Condition>
 		</Annunciation>
@@ -419,20 +503,96 @@
 			<Condition>
 			<And>
 					<Simvar name="SIM ON GROUND" unit="Bool"/>
+				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
+					<Lower>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+					</Lower>
+				</Or>
 					<Equal>
 						<Simvar name="BRAKE PARKING INDICATOR" unit="Bool"/>
 						<Constant>1</Constant>
 					</Equal>
 				<Or>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:1" unit="Percent"/>
-						<Constant>65</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 					<GreaterEqual>
-						<Simvar name="TURB ENG N1:2" unit="Percent"/>
-						<Constant>65</Constant>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
 					</GreaterEqual>
 				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+			</And>
+			</Condition>
+		</Annunciation>
+
+		<Annunciation>
+			<Type>Warning</Type>
+			<Text>CONFIG DOORS</Text>
+			<Condition>
+			<And>
+					<Simvar name="SIM ON GROUND" unit="Bool"/>
+				<Or>
+					<LowerEqual>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+						<Constant>0</Constant>
+					</LowerEqual>
+					<Lower>
+						<Simvar name="AIRSPEED INDICATED" unit="Knots"/>
+						<Simvar name="L:AIRLINER_V1_SPEED" unit="Knots"/>
+					</Lower>
+				</Or>
+				<Or>
+					<Equal><Simvar name="L:cs777_anim_ctrl_l_door_1" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_l_door_2" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_l_door_3" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_l_door_4" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_r_door_1" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_r_door_2" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_r_door_3" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_r_door_4" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_fwd_cargo_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_aft_cargo_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_bulk_cargo_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_ee_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_acc_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_fwd_acc_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Equal><Simvar name="L:cs777_anim_ctrl_aft_acc_door" unit="Bool"/><Constant>1</Constant></Equal>
+					<Greater><Simvar name="INTERACTIVE POINT OPEN:12" unit="Percent"/><Constant>0</Constant></Greater>
+					<Greater><Simvar name="INTERACTIVE POINT OPEN:13" unit="Percent"/><Constant>0</Constant></Greater>
+					<Greater><Simvar name="INTERACTIVE POINT OPEN:14" unit="Percent"/><Constant>0</Constant></Greater>
+				</Or>
+				<Or>
+					<GreaterEqual>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:1" unit="Percent"/>
+						<Constant>60</Constant>
+					</GreaterEqual>
+					<GreaterEqual>
+						<Simvar name="GENERAL ENG THROTTLE LEVER POSITION:2" unit="Percent"/>
+						<Constant>60</Constant>
+					</GreaterEqual>
+				</Or>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:1" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
+				<LowerEqual>
+					<Simvar name="TURB ENG REVERSE NOZZLE PERCENT:2" unit="Percent"/>
+					<Constant>0.5</Constant>
+				</LowerEqual>
 			</And>
 			</Condition>
 		</Annunciation>
@@ -1319,15 +1479,59 @@
 		  </Condition>
 		</Annunciation>
 
-		<!--WORK ON THESE LATER-->
-		<!--
+		<Annunciation>
+			<Type>Advisory</Type>
+			<Text>WINDOW FLT DECK L</Text>
+			<Condition>
+				<And>
+					<Equal>
+						<Simvar name="L:cs777_pilot_wnd_l" unit="Bool"/>
+						<Constant>1</Constant>
+					</Equal>
+					<Equal>
+						<Simvar name="L:cs777_pilot_wnd_r" unit="Bool"/>
+						<Constant>0</Constant>
+					</Equal>
+				</And>
+			</Condition>
+		</Annunciation>
+
+		<Annunciation>
+			<Type>Advisory</Type>
+			<Text>WINDOW FLT DECK R</Text>
+			<Condition>
+				<And>
+					<Equal>
+						<Simvar name="L:cs777_pilot_wnd_r" unit="Bool"/>
+						<Constant>1</Constant>
+					</Equal>
+					<Equal>
+						<Simvar name="L:cs777_pilot_wnd_l" unit="Bool"/>
+						<Constant>0</Constant>
+					</Equal>
+				</And>
+			</Condition>
+		</Annunciation>
+
 		<Annunciation>
 		  <Type>Advisory</Type>
-		  <Text>CONFIG DOORS</Text>
+		  <Text>WINDOW FLT DECK L, R</Text>
 		  <Condition>
+			<And>
+				<Equal>
+					<Simvar name="L:cs777_pilot_wnd_l" unit="Bool"/>
+					<Constant>1</Constant>
+				</Equal>
+				<Equal>
+					<Simvar name="L:cs777_pilot_wnd_r" unit="Bool"/>
+					<Constant>1</Constant>
+				</Equal>
+			</And>
 		  </Condition>
 		</Annunciation>
 
+		<!--WORK ON THESE LATER-->
+		<!--
 		<Annunciation>
 		  <Type>Advisory</Type>
 		  <Text>DOOR BULK CARGO</Text>
@@ -1359,27 +1563,6 @@
 		<Annunciation>
 		  <Type>Advisory</Type>
 		  <Text>DOOR MANUAL</Text>
-		  <Condition>
-		  </Condition>
-		</Annunciation>
-
-		<Annunciation>
-		  <Type>Advisory</Type>
-		  <Text>WINDOW FLT DECK L</Text>
-		  <Condition>
-		  </Condition>
-		</Annunciation>
-
-		<Annunciation>
-		  <Type>Advisory</Type>
-		  <Text>WINDOW FLT DECK R</Text>
-		  <Condition>
-		  </Condition>
-		</Annunciation>
-
-		<Annunciation>
-		  <Type>Advisory</Type>
-		  <Text>WINDOW FLT DECK L, R</Text>
 		  <Condition>
 		  </Condition>
 		</Annunciation>

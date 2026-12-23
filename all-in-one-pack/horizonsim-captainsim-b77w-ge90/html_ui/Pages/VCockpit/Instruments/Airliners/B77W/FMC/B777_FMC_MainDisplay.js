@@ -651,6 +651,22 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         return Math.max(cleanSpeed, 250);
     }
 
+    /**
+     * Computes Boeing 777-300ER ECON climb IAS (kts) from Cost Index (0..999),
+     * bounded between clean maneuver speed (UP) and Vmo margin (320 kt, below 330 kt Vmo).
+     * Mirrors the CI-driven climb schedule concept used by official MSFS Boeing FMCs.
+     */
+    getEconClimbSpeed(cleanSpeed = this.getCleanTakeOffSpeed(), machCross = NaN) {
+        const rawFactor = typeof this.getCostIndexFactor === "function"
+            ? this.getCostIndexFactor()
+            : (Number.isFinite(this.costIndex) ? this.costIndex / 999 : 0.1);
+        const ciFactor = Math.max(0, Math.min(1, Number.isFinite(rawFactor) ? rawFactor : 0.1));
+        const baseEcon = 275 + 45 * Math.pow(ciFactor, 0.4);
+        const floor = Number.isFinite(cleanSpeed) && cleanSpeed > 0 ? cleanSpeed : 220;
+        const machCap = Number.isFinite(machCross) && machCross > 0 ? machCross : 320;
+        return Math.round(Math.min(Math.max(baseEcon, floor), 320, machCap));
+    }
+
 
     /* Sets VNAV CLB or DES speed restriction and altitude */
     setSpeedRestriction(_speed, _altitude, _isDescent) {
@@ -684,8 +700,9 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             speed = this.getClimbTransitionSpeed(flapsUPmanueverSpeed);
         }
         //ECON SPEED Above 10000 commands lowest of UP + 100, 355kts or Cruise Mach
+        //ECON SPEED Above 10000 commands CI-based optimal climb speed bounded by UP, 320 kt (Vmo margin), and Cruise Mach
         if ((flapsHandleIndex <= 1 && alt > speedTrans) || _cduPageEconRequest) {
-            speed = Math.min(flapsUPmanueverSpeed + 100, 355, machCross);
+            speed = this.getEconClimbSpeed(flapsUPmanueverSpeed, machCross);
             if (_cduPageEconRequest) {
                 return speed;
             }
@@ -705,8 +722,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             speed = Math.min(speed, speedRestr);
         }
         if (!isSpeedIntervention && Number.isFinite(machCross) && machCross > 0) {
-            if (speed >= machCross && !machMode) this.managedMachOn();
-            else if (speed < machCross && machMode) this.managedMachOff();
+            if (speed >= machCross - 0.5 && !machMode) this.managedMachOn();
+            else if (speed < machCross - 2 && machMode) this.managedMachOff();
         }
         return speed;
     }
@@ -1240,11 +1257,17 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     const limit = takeoff ? this.getThrustTakeOffLimit() : this.getThrustClimbLimit();
                     const selector = this._navModeSelector;
                     // A new lever ceiling alone does not change an active N1 reference.
-                    if (!takeoff && Number.isFinite(limit) && limit > 0 && selector._usingTakeoffReference &&
+                    if (!takeoff && Number.isFinite(limit) && limit > 0 &&
                         selector.currentAutoThrottleStatus === AutoThrottleModeState.THRREF &&
                         selector.currentVerticalActiveState === VerticalNavModeState.FLC &&
+                        !selector._climbRamp &&
                         Simplane.getAutoPilotThrottleArmed()) {
-                        selector.beginClimbThrust(limit, now);
+                        if (selector._usingTakeoffReference) {
+                            selector.beginClimbThrust(limit, now);
+                        } else if (!Number.isFinite(selector._thrustRefN1) || Math.round(limit) !== Math.round(selector._thrustRefN1)) {
+                            selector._thrustRefN1 = limit;
+                            SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(limit));
+                        }
                     }
                     if (!selector._climbRamp) this.publishThrustLimit(limit / 100);
                 }

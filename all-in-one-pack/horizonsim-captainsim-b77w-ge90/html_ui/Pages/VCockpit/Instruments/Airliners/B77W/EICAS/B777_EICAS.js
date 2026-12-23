@@ -2,6 +2,10 @@ class B777_EICAS extends Airliners.BaseEICAS {
     constructor() {
         super(...arguments);
         this.engines = new Array();
+        // EICAS CANCEL/RECALL scaffolding (Warnings are never cancellable).
+        this._cancelledAlerts = new Set();
+        this._activeCancellableKeys = new Set();
+        this._lastAlertSnapshot = new Set();
     }
 
     Init() {
@@ -151,13 +155,29 @@ class B777_EICAS extends Airliners.BaseEICAS {
 
     reboot() {
         super.reboot();
+        this.resetCancelRecall();
         if (this.warnings)
             this.warnings.reset();
         if (this.annunciations)
             this.annunciations.reset();
     }
 
+    onInteractionEvent(_args) {
+        if (_args && typeof _args[0] === "string" && _args[0].indexOf("CANCRCL") >= 0) {
+            if (!this.isElectricityAvailable()) {
+                return;
+            }
+            this.handleCancelRecall();
+            return;
+        }
+        super.onInteractionEvent(_args);
+    }
+
     onEvent(_event) {
+        if (typeof _event === "string" && _event.indexOf("CANCRCL") >= 0) {
+            this.handleCancelRecall();
+            return;
+        }
         var prefix = this.getLowerScreenChangeEventNamePrefix();
         super.onEvent(_event);
         if (this.currentPage !== _event) {
@@ -247,7 +267,7 @@ class B777_EICAS extends Airliners.BaseEICAS {
     }
 
     updateFuelTemperature() {
-        // idea from chatGPT and https://aviation.stackexchange.com/questions/97174/how-can-i-determine-the-fuel-temperature-in-the-tanks-of-an-airbus-a320-during-c
+        /* Previous fuel temperature model retained for reference.
         const T_initial = SimVar.GetSimVarValue("L:FUEL_TEMP", "Celsius");  // Initial fuel temperature in °C
         const h = 84;  // Convective heat transfer coefficient in W/(m²·K)
         const c_f = 2100;  // Specific heat capacity of kerosene in J/(kg·K)
@@ -263,7 +283,7 @@ class B777_EICAS extends Airliners.BaseEICAS {
 
         // Get the ambient temperature in °C
         const T_ambient = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "Celsius");
-    
+
         // Get the fuel flow rates for both engines in kg/s
         const engine1FuelFlow = SimVar.GetSimVarValue("ENG FUEL FLOW GPH:1", "gallons per hour") * m_f_per_gallon / 3600;
         const engine2FuelFlow = SimVar.GetSimVarValue("ENG FUEL FLOW GPH:2", "gallons per hour") * m_f_per_gallon / 3600;
@@ -296,6 +316,107 @@ class B777_EICAS extends Airliners.BaseEICAS {
 
         // Set the simulated fuel temperature
         SimVar.SetSimVarValue("L:FUEL_TEMP", "Celsius", this.T_f);
+        */
+        // idea from chatGPT and https://aviation.stackexchange.com/questions/97174/how-can-i-determine-the-fuel-temperature-in-the-tanks-of-an-airbus-a320-during-c
+        const T_ambient = SimVar.GetSimVarValue("AMBIENT TEMPERATURE", "Celsius");  // Static air temperature (SAT) in °C
+        const T_total = SimVar.GetSimVarValue("TOTAL AIR TEMPERATURE", "Celsius");  // Total air temperature (TAT) in °C
+        const T_initial = SimVar.GetSimVarValue("L:FUEL_TEMP", "Celsius");  // Initial fuel temperature in °C
+        const simTime = SimVar.GetSimVarValue("E:SIMULATION TIME", "seconds");
+
+        // Advance using actual simulation time so pause and sim-rate stay accurate.
+        let dt = this.delta_t / 1000;
+        if (Number.isFinite(simTime)) {
+            if (Number.isFinite(this._lastFuelTempSimTime)) {
+                dt = simTime - this._lastFuelTempSimTime;
+            }
+            this._lastFuelTempSimTime = simTime;
+        }
+
+        const satValid = Number.isFinite(T_ambient);
+        const tatValid = Number.isFinite(T_total);
+        const initValid = Number.isFinite(T_initial);
+        const onGround = !!SimVar.GetSimVarValue("SIM ON GROUND", "Bool");
+
+        // Initialize from ambient air on cold start instead of defaulting to 0°C.
+        if (!Number.isFinite(this.T_f)) {
+            if (initValid && !(T_initial === 0 && satValid && Math.abs(T_ambient) > 1)) {
+                this.T_f = Math.max(-65, Math.min(65, T_initial));
+            } else if (satValid) {
+                this.T_f = Math.max(-65, Math.min(65, T_ambient));
+            } else {
+                this.T_f = 15;
+            }
+            SimVar.SetSimVarValue("L:FUEL_TEMP", "Celsius", this.T_f);
+            return;
+        }
+
+        if (!Number.isFinite(dt) || dt <= 0) {
+            return;
+        }
+        if (dt > 60) {
+            dt = 60;
+        }
+
+        // Aerodynamic skin recovery temperature (turbulent boundary layer, r = 0.88).
+        // Cruise bulk wing fuel approaches recovery temp (~TAT minus a few °C), never pure SAT.
+        let T_rec = satValid ? T_ambient : this.T_f;
+        if (!onGround && satValid && tatValid && T_total >= T_ambient) {
+            T_rec = T_ambient + 0.88 * (T_total - T_ambient);
+        }
+
+        const c_f = 2050;  // Jet A-1 specific heat capacity in J/(kg·K)
+        const m_f_per_gallon = SimVar.GetSimVarValue("FUEL WEIGHT PER GALLON", "kilogram");
+        const fuel_quantity_gallons = SimVar.GetSimVarValue("FUEL TOTAL QUANTITY", "gallons");
+        const m_f = (Number.isFinite(m_f_per_gallon) && Number.isFinite(fuel_quantity_gallons))
+            ? m_f_per_gallon * fuel_quantity_gallons
+            : NaN;
+
+        if (!Number.isFinite(m_f) || m_f < 500) {
+            // Empty or uninitialized tanks track skin temperature smoothly without dividing by zero.
+            const emptyAlpha = 1 - Math.exp(-dt / 600);
+            this.T_f = Math.max(-65, Math.min(65, this.T_f + (T_rec - this.T_f) * emptyAlpha));
+            SimVar.SetSimVarValue("L:FUEL_TEMP", "Celsius", this.T_f);
+            return;
+        }
+
+        // Effective wing-tank wetted area increases with fuel depth (lower skin -> upper + lower + ribs).
+        const A_eff = 180 + 180 * Math.min(1, m_f / 145000);
+
+        // Density- and TAS-scaled overall heat-transfer coefficient U [W/(m²·K)].
+        // Gives ~1.4 h time constant at light fuel and ~2.8 h at 60 t in cruise.
+        const tasKt = SimVar.GetSimVarValue("AIRSPEED TRUE", "knots");
+        const rho = SimVar.GetSimVarValue("AMBIENT DENSITY", "kilograms per cubic meter");
+        const tasMs = Number.isFinite(tasKt) && tasKt > 0 ? tasKt * 0.514444 : 0;
+        const rhoRatio = Number.isFinite(rho) && rho > 0 ? rho / 1.225 : 1;
+        let U = 10;  // Calm ground/taxi baseline
+        if (!onGround && tasMs > 20) {
+            U = 10 + 42 * Math.pow(rhoRatio, 0.65) * Math.pow(tasMs / 100, 0.8);
+        }
+        U = Math.max(10, Math.min(65, U));
+
+        // Modest IDG/engine oil-fuel heat exchanger warm return (bounded; no 800 kW anti-ice into wing tanks).
+        let P_heat = 0;
+        const eng1Comb = SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:1", "Bool");
+        const eng2Comb = SimVar.GetSimVarValue("GENERAL ENG COMBUSTION:2", "Bool");
+        if (eng1Comb) P_heat += 3500;
+        if (eng2Comb) P_heat += 3500;
+        const ff1 = SimVar.GetSimVarValue("ENG FUEL FLOW GPH:1", "gallons per hour");
+        const ff2 = SimVar.GetSimVarValue("ENG FUEL FLOW GPH:2", "gallons per hour");
+        const totalFfKgS = ((Number.isFinite(ff1) && ff1 > 0 ? ff1 : 0) + (Number.isFinite(ff2) && ff2 > 0 ? ff2 : 0))
+            * m_f_per_gallon / 3600;
+        if (totalFfKgS > 0) {
+            P_heat += Math.min(6000, totalFfKgS * 1500);
+        }
+
+        // Exact exponential integration toward equilibrium T_eq = T_rec + P_heat / (U * A_eff).
+        const UA = U * A_eff;
+        const T_eq = T_rec + (P_heat / UA);
+        const tau = (m_f * c_f) / UA;
+        const nextTemp = T_eq + (this.T_f - T_eq) * Math.exp(-dt / tau);
+        if (Number.isFinite(nextTemp)) {
+            this.T_f = Math.max(-65, Math.min(65, nextTemp));
+            SimVar.SetSimVarValue("L:FUEL_TEMP", "Celsius", this.T_f);
+        }
     }
     
     updateAPUData() {
@@ -323,6 +444,49 @@ class B777_EICAS extends Airliners.BaseEICAS {
         }
     }    
 
+    getAlertKey(_style, _text) {
+        return _style + ":" + _text;
+    }
+
+    isAlertCancellable(_style) {
+        // Real Boeing 777 FCOM: CANC/RCL cancels Caution and Advisory messages only (never Warning or Memo).
+        return _style === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION
+            || _style === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.ADVISORY;
+    }
+
+    isAlertInhibited(_style, _text) {
+        // Extension seam for Boeing 777 takeoff/landing EICAS inhibit windows.
+        return false;
+    }
+
+    isAlertCancelled(_style, _text) {
+        if (!this.isAlertCancellable(_style)) {
+            return false;
+        }
+        return this._cancelledAlerts.has(this.getAlertKey(_style, _text));
+    }
+
+    handleCancelRecall() {
+        // First press cancels visible non-warning alerts; next press recalls all cancelled alerts.
+        let cancelledAny = false;
+        for (const key of this._activeCancellableKeys) {
+            if (!this._cancelledAlerts.has(key)) {
+                this._cancelledAlerts.add(key);
+                cancelledAny = true;
+            }
+        }
+        if (!cancelledAny && this._cancelledAlerts.size > 0) {
+            this._cancelledAlerts.clear();
+        }
+        this.updateAnnunciations();
+    }
+
+    resetCancelRecall() {
+        this._cancelledAlerts.clear();
+        this._activeCancellableKeys.clear();
+        this._lastAlertSnapshot.clear();
+    }
+
     updateAnnunciations() {
         let infoPanelManager = this.upperTopScreen.getInfoPanelManager();
         if (infoPanelManager) {
@@ -336,26 +500,45 @@ class B777_EICAS extends Airliners.BaseEICAS {
 
             let masterWarningActive = false;
             let masterCautionActive = false;
+            const presentKeys = new Set();
+            const activeCancellableKeys = new Set();
 
             infoPanelManager.clearScreen(Airliners.EICAS_INFO_PANEL_ID.PRIMARY);
             if (this.warnings) {
                 let text = this.warnings.getCurrentWarningText();
                 if (text) {
                     let level = this.warnings.getCurrentWarningLevel();
+                    let style = null;
                     switch (level) {
                         case 1:
-                            infoPanelManager.addMessage(Airliners.EICAS_INFO_PANEL_ID.PRIMARY, text, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.MEMO);
+                            style = Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.MEMO;
                             break;
                         case 2:
-                            infoPanelManager.addMessage(Airliners.EICAS_INFO_PANEL_ID.PRIMARY, text, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.ADVISORY);
+                            style = Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.ADVISORY;
                             break;
                         case 3:
-                            infoPanelManager.addMessage(Airliners.EICAS_INFO_PANEL_ID.PRIMARY, text, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION);
+                            style = Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION;
                             break;
                         case 4:
-                            infoPanelManager.addMessage(Airliners.EICAS_INFO_PANEL_ID.PRIMARY, text, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.WARNING);
+                            style = Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.WARNING;
                             break;
                     }
+                    if (style !== null) {
+                        const warnKey = this.getAlertKey(style, text);
+                        presentKeys.add(warnKey);
+                        if (!this.isAlertInhibited(style, text) && !this.isAlertCancelled(style, text)) {
+                            infoPanelManager.addMessage(Airliners.EICAS_INFO_PANEL_ID.PRIMARY, text, style);
+                            if (this.isAlertCancellable(style)) {
+                                activeCancellableKeys.add(warnKey);
+                            }
+                            if (style === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.WARNING) {
+                                masterWarningActive = true;
+                            }
+                            if (style === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION) {
+                                masterCautionActive = true;
+                            }
+                        }
+                            }
                 }
             }
             
@@ -363,18 +546,28 @@ class B777_EICAS extends Airliners.BaseEICAS {
                 // arrow function declared to DRY this section
                 let displayListAnnunc = (_annuncList, _infoMsgStyle) => {
                     for (let i = _annuncList.length - 1; i >= 0; i--) {
-                        if (!_annuncList[i].Acknowledged)
+                        const annunc = _annuncList[i];
+                        const key = this.getAlertKey(_infoMsgStyle, annunc.Text);
+                        presentKeys.add(key);
+                        if (this.isAlertInhibited(_infoMsgStyle, annunc.Text)) {
+                            continue;
+                        }
+                        if (!annunc.Acknowledged && !this.isAlertCancelled(_infoMsgStyle, annunc.Text)) {
                             infoPanelManager.addMessage(
                                 Airliners.EICAS_INFO_PANEL_ID.PRIMARY,
-                                _annuncList[i].Text,
+                                annunc.Text,
                                 _infoMsgStyle
                             );
+                            if (this.isAlertCancellable(_infoMsgStyle)) {
+                                activeCancellableKeys.add(key);
+                            }
                             if (_infoMsgStyle === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.WARNING) {
                                 masterWarningActive = true;
                             }
                             if (_infoMsgStyle === Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION) {
                                 masterCautionActive = true;
-                            } 
+                            }
+                        }
                     }
                 };
                 
@@ -384,6 +577,15 @@ class B777_EICAS extends Airliners.BaseEICAS {
                 displayListAnnunc(this.annunciations.displayCaution, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.CAUTION);
                 displayListAnnunc(this.annunciations.displayAdvisory, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.ADVISORY);
                 displayListAnnunc(this.annunciations.displayMemo, Airliners.EICAS_INFO_PANEL_MESSAGE_STYLE.MEMO);
+
+                // Drop cleared alerts from the cancelled set so they display fresh if they recur later.
+                for (const key of this._cancelledAlerts) {
+                    if (!presentKeys.has(key)) {
+                        this._cancelledAlerts.delete(key);
+                    }
+                }
+                this._activeCancellableKeys = activeCancellableKeys;
+                this._lastAlertSnapshot = presentKeys;
 
                 SimVar.SetSimVarValue("MASTER WARNING ACTIVE", "bool", masterWarningActive);
                 SimVar.SetSimVarValue("MASTER CAUTION ACTIVE", "bool", masterCautionActive);
@@ -398,10 +600,7 @@ class B777_EICAS extends Airliners.BaseEICAS {
             
 
             //will be work on later
-            document.addEventListener("B777_MFD_CANCRCL", function(event) {
-                let infoPanelsManager = new InfoPanelsManager();
-                infoPanelsManager.updateAnnunciations();
-            });
+            // Handled via onEvent("B777_MFD_CANCRCL") above to avoid duplicate document listeners.
         }
     }
 

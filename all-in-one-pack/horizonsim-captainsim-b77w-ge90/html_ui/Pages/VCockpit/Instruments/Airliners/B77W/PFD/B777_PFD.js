@@ -66,7 +66,9 @@ class B777_PFD_MainPage extends NavSystemPage {
         this.vertBox = document.querySelector("#vert-box");
         this.vSpeedIndicator = document.querySelector("jet-pfd-vspeed-indicator");
         this.compassElement = document.querySelector("jet-pfd-hs-indicator");
-        this.ilsBox = document.querySelector("jet-pfd-ils-indicator");  
+        this.ilsBox = document.querySelector("jet-pfd-ils-indicator");
+        this.timeCriticalWarningText = document.querySelector("#TimeCriticalWarningText");
+        this._lastEngFailWarning = false;
     }
     onUpdate(_deltaTime) {
         const adiruState = SimVar.GetSimVarValue("L:B777_ADIRU_STATE", "Enum");
@@ -99,6 +101,36 @@ class B777_PFD_MainPage extends NavSystemPage {
             this.vSpeedIndicator.setAttribute("style", "")
             this.compassElement.setAttribute("style", "")
             this.ilsBox.setAttribute("style", "")
+        }
+        this.updateTimeCriticalWarning(adiruState);
+    }
+    updateTimeCriticalWarning(adiruState) {
+        if (!this.timeCriticalWarningText) {
+            return;
+        }
+        let engFail = false;
+        if (adiruState == 2 && Simplane.getIsGrounded()) {
+            const ias = Simplane.getIndicatedSpeed();
+            let v1 = SimVar.GetSimVarValue("L:AIRLINER_V1_SPEED", "Knots");
+            if (!(v1 > 0)) {
+                v1 = Simplane.getV1Airspeed();
+            }
+            if (Number.isFinite(ias) && Number.isFinite(v1) && v1 > 65 && ias >= 65 && ias <= v1) {
+                const eng1Failed = SimVar.GetSimVarValue("ENG FAILED:1", "Bool") !== 0;
+                const eng2Failed = SimVar.GetSimVarValue("ENG FAILED:2", "Bool") !== 0;
+                const eng1Comb = SimVar.GetSimVarValue("ENG COMBUSTION:1", "Bool") !== 0;
+                const eng2Comb = SimVar.GetSimVarValue("ENG COMBUSTION:2", "Bool") !== 0;
+                const n1_1 = SimVar.GetSimVarValue("TURB ENG N1:1", "Percent");
+                const n1_2 = SimVar.GetSimVarValue("TURB ENG N1:2", "Percent");
+                engFail = eng1Failed || eng2Failed
+                    || (!eng1Comb && n1_2 >= 70)
+                    || (!eng2Comb && n1_1 >= 70);
+            }
+        }
+        if (engFail !== this._lastEngFailWarning) {
+            this._lastEngFailWarning = engFail;
+            this.timeCriticalWarningText.textContent = engFail ? "ENG FAIL" : "";
+            SimVar.SetSimVarValue("L:B777_ENG_FAIL_TCW", "Bool", engFail ? 1 : 0);
         }
     }
     onEvent(_event) {

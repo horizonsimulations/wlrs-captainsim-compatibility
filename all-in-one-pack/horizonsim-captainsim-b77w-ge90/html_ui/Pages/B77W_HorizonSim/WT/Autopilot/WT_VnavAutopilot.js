@@ -1245,7 +1245,7 @@ class WT_VerticalAutopilot {
         switch (this._constraintStatus) {
             case ConstraintStatus.NONE:
                 if (this.constraint.index !== undefined && this.constraint.index >= this._vnav.flightplan.activeWaypointIndex) {
-                    this.setConstraintAltitude(true);       //used to be no param
+                    this.setConstraintAltitude();       //used to be no param
                 }
                 break;
             case ConstraintStatus.OBSERVING_CLIMB:
@@ -1302,7 +1302,7 @@ class WT_VerticalAutopilot {
                 if (this.constraint.index !== undefined && this.constraint.index >= this._vnav.flightplan.activeWaypointIndex) {
                     if (this.constraint.isClimb) {
                         this._constraintStatus = ConstraintStatus.OBSERVING_CLIMB;
-                        this.setConstraintAltitude(true);
+                        this.setConstraintAltitude(this.selectedAltitude > this.indicatedAltitude + 100);
                         break;
                     } else if (this._navModeSelector.currentArmedVnavState === VerticalNavModeState.FLC && this.constraint.isClimb === false && this.selectedAltitude > this.indicatedAltitude + 500) {
                         this.setConstraintAltitude(true, true);
