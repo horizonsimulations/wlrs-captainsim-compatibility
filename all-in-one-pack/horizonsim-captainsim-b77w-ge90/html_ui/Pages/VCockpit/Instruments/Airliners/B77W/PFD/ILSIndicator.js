@@ -401,6 +401,18 @@ class Jet_PFD_ILSIndicator extends HTMLElement {
             if (this.gsVisible || this.locVisible || this.infoVisible) {
                 this.NAVIdent.setAttribute("visibility", "hidden");
                 let localizer = this.gps.radioNav.getBestILSBeacon();
+                // Align PFD ILS source with the active autopilot receiver when valid (APP-01).
+                const resolvedIlsIdx = SimVar.GetSimVarValue("L:WT_B777_ILS_NAV_INDEX", "number");
+                if (Number.isInteger(resolvedIlsIdx) && resolvedIlsIdx >= 1 && resolvedIlsIdx <= 4
+                    && SimVar.GetSimVarValue("NAV HAS LOCALIZER:" + resolvedIlsIdx, "Bool") !== 0) {
+                    const resolvedIdent = SimVar.GetSimVarValue("NAV IDENT:" + resolvedIlsIdx, "string");
+                    const resolvedFreq = SimVar.GetSimVarValue("NAV ACTIVE FREQUENCY:" + resolvedIlsIdx, "MHz");
+                    localizer = {
+                        id: resolvedIlsIdx,
+                        ident: typeof resolvedIdent === "string" && resolvedIdent ? resolvedIdent : (localizer && localizer.id === resolvedIlsIdx ? localizer.ident : ""),
+                        freq: Number.isFinite(resolvedFreq) && resolvedFreq > 0 ? resolvedFreq : (localizer && localizer.id === resolvedIlsIdx ? localizer.freq : 0)
+                    };
+                }
                 let isApproachLoaded = Simplane.getAutoPilotApproachLoaded();
                 let approachType = Simplane.getAutoPilotApproachType();
                 if (this.gs_cursorGroup && this.gsVisible) {

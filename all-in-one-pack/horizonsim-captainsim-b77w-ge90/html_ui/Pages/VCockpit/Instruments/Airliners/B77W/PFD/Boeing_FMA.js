@@ -67,27 +67,42 @@ var Boeing_FMA;
             this.flareState = 0;
             this.rolloutState = 0;
             var alt = Simplane.getAltitudeAboveGround();
+            let lateralMode = "";
+            let verticalMode = "";
+            let approachType = "";
+            const fmaValues = localStorage.getItem("CJ4_fmaValues");
+            if (fmaValues) {
+                try {
+                    const parsedFmaValues = JSON.parse(fmaValues);
+                    lateralMode = parsedFmaValues.lateralMode || "";
+                    verticalMode = parsedFmaValues.verticalMode || "";
+                    approachType = parsedFmaValues.approachType || "";
+                } catch (e) {}
+            }
+            // Boeing FCOM 4.20.14-19: FLARE/ROLLOUT require confirmed LOC + active G/S (not VNAV SPD/ALT/RNAV).
+            const ilsTrackingConfirmed = lateralMode === "APPR LOC1" && verticalMode === "GS" && approachType !== "rnav";
+            const validAlt = Number.isFinite(alt) && alt >= 0 && alt <= 1500;
 
-            if (Simplane.getCurrentFlightPhase() == FlightPhase.FLIGHT_PHASE_APPROACH) {
-
-                if (alt <= 1500) {
-                    if (alt < 1.5) {
-                        this.rolloutDelay += _deltaTime;
-                        this.rolloutState = (this.rolloutDelay >= 1000) ? 2 : 1;
-                    }
-                    else {
-                        this.rolloutDelay = 0;
-                        this.rolloutState = 1;
-                    }
-                    if (!this.isRolloutActive && Simplane.getAutoPilotActive()) {
-                        this.flareState = (alt <= 60) ? 2 : 1;
-                    }
-                    if (!this.isRolloutActive && Simplane.getIsGrounded()) {
-                        this.rolloutState = 2;
-                    }
+            if (Simplane.getCurrentFlightPhase() == FlightPhase.FLIGHT_PHASE_APPROACH && validAlt && Simplane.getAutoPilotActive() && ilsTrackingConfirmed) {
+                if (alt < 1.5) {
+                    this.rolloutDelay += _deltaTime;
+                    this.rolloutState = (this.rolloutDelay >= 1000) ? 2 : 1;
+                }
+                else {
+                    this.rolloutDelay = 0;
+                    this.rolloutState = 1;
+                }
+                if (!this.isRolloutActive) {
+                    this.flareState = (alt <= 60) ? 2 : 1;
+                }
+                if (!this.isRolloutActive && Simplane.getIsGrounded()) {
+                    this.rolloutState = 2;
                 }
             }
-            if (alt <= 1500 && this.flareState == 1 && this.rolloutState == 1) {
+            else {
+                this.rolloutDelay = 0;
+            }
+            if (this.flareState == 1 && this.rolloutState == 1) {
                 SimVar.SetSimVarValue("L:FLARE_STATUS", "number", 1);
             }
         }
@@ -305,10 +320,10 @@ var Boeing_FMA;
             else if (ApproachStatus.isRolloutArmed && SimVar.GetSimVarValue("L:TEEVEE_AUTOLAND_CAT", "number") !=  1 && this.fma.fdActive) {
                 return 4;
             }
-            else if (this.lateralArmed === "APPR LNV1") {
+            else if (this.lateralArmed === "APPR LNV1" && !Simplane.getIsGrounded()) {
                 return 1;
             }
-            else if (this.lateralArmed === "APPR LOC1") {
+            else if (this.lateralArmed === "APPR LOC1" && !Simplane.getIsGrounded()) {
                 return 3;
             }
             else if (this.lateralArmed === "LNV1") {
@@ -420,7 +435,7 @@ var Boeing_FMA;
             else if (this.verticalMode === "TO" || this.verticalMode === "GA") {
                 return 6;
             }
-            else if (ApproachStatus.isFlareActive) {
+            else if (ApproachStatus.isFlareActive && this.verticalMode === "GS") {
                 SimVar.SetSimVarValue("L:FLARE_STATUS", "number", 2);
                 return 1;
             }
@@ -456,16 +471,14 @@ var Boeing_FMA;
             if(!Simplane.getAutoPilotActive(0) && !this.fma.fdActive){
                 return -1;
             }
-            else if (SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1) {
-                if (this.approachType === "rnav" && this.verticalMode !== "GP") {
-                    return 1;
-                }
-                else if (ApproachStatus.isFlareArmed){
-                    return 0;
-                }
-                else if (this.verticalMode !== "GS" && this.verticalMode !== "GP" && !Simplane.getIsGrounded()) {
-                    return 2;
-                }
+            else if (ApproachStatus.isFlareArmed && this.verticalMode === "GS") {
+                return 0;
+            }
+            else if (this.approachVerticalArmed === "GP" && this.approachType === "rnav" && this.verticalMode !== "GP" && !Simplane.getIsGrounded()) {
+                return 1;
+            }
+            else if (this.approachVerticalArmed === "GS" && this.verticalMode !== "GS" && this.verticalMode !== "GP" && !Simplane.getIsGrounded()) {
+                return 2;
             }
             else if (SimVar.GetSimVarValue("L:AP_VNAV_ARMED", "number") === 1 && SimVar.GetSimVarValue("L:WT_CJ4_VNAV_ON", "number") === 0) {
                 return 3;

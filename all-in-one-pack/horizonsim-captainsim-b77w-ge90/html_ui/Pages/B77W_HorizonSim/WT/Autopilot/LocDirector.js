@@ -28,9 +28,13 @@ class LocDirector {
    */
   update() {
     const navSource = SimVar.GetSimVarValue('L:WT_CJ4_LNAV_MODE', 'number');
-    this.radioIndex = 3;
+    // Preserve Captain Sim FOUR_SLOTS convention (NAV3 = ILS1) via the shared selector resolver.
+    const resolved = (this.navModeSelector && typeof this.navModeSelector.resolveIlsReceiver === 'function')
+      ? this.navModeSelector.resolveIlsReceiver()
+      : null;
+    this.radioIndex = resolved ? resolved.index : 3;
 
-    const radioState = this.getRadioState();
+    const radioState = this.getRadioState(resolved);
     switch (this.state) {
       case LocDirectorState.NONE:
         this.handleNone();
@@ -77,7 +81,8 @@ class LocDirector {
    * @param {LocRadioState} radioState The current localizer radio state.
    */
   handleActive(radioState) {
-    if (radioState.hasLocSignal && radioState.hasGlideslopeSignal && this.navModeSelector.currentLateralActiveState === LateralNavModeState.APPR) {
+    // Lateral LOC tracking must remain active on LOC-only approaches without a glideslope signal.
+    if (radioState.hasLocSignal && this.navModeSelector.currentLateralActiveState === LateralNavModeState.APPR) {
 			const interceptAngle = AutopilotMath.interceptAngle((-1 * radioState.lateralDevation) / 127, NavSensitivity.NORMAL, 12.5);
 
 			const now = Date.now();
@@ -106,10 +111,20 @@ class LocDirector {
 
   /**
    * Gets the current localizer radio state.
+   * @param {object} [snapshot] Optional pre-read snapshot from the shared ILS resolver.
    * @returns {LocRadioState} The current localizer radio state.
    */
-  getRadioState() {
+  getRadioState(snapshot = null) {
     const radioState = new LocRadioState();
+    if (snapshot) {
+      radioState.frequency = snapshot.frequency;
+      radioState.hasNavSignal = snapshot.hasNav;
+      radioState.hasLocSignal = snapshot.hasLoc;
+      radioState.hasGlideslopeSignal = snapshot.hasGs;
+      radioState.course = snapshot.course;
+      radioState.lateralDevation = snapshot.cdi;
+      return radioState;
+    }
 
     radioState.frequency = SimVar.GetSimVarValue(`NAV ACTIVE FREQUENCY:${this.radioIndex}`, 'MHz');
     radioState.hasNavSignal = SimVar.GetSimVarValue(`NAV HAS NAV:${this.radioIndex}`, 'Bool') !== 0;

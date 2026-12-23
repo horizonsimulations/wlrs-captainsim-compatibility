@@ -153,14 +153,16 @@ class Boeing_FMC extends FMCMainDisplay {
             const armed = SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool");
             if (armed === 0) {
                 SimVar.SetSimVarValue("L:AP_APP_ARMED", "bool", 1);
+                // Support both APP-first and LOC-first: only send LOC_PRESSED when LOC is not already armed or captured.
+                if (this._navModeSelector.currentLateralActiveState !== LateralNavModeState.APPR
+                    && this._navModeSelector.currentLateralArmedState !== LateralNavModeState.APPR) {
+                    this._navModeSelector.onNavChangedEvent('LOC_PRESSED');
+                }
             }
             else if (armed === 1
             && this._navModeSelector.currentVerticalActiveState !== VerticalNavModeState.GP
             && this._navModeSelector.currentVerticalActiveState !== VerticalNavModeState.GS) {
                 SimVar.SetSimVarValue("L:AP_APP_ARMED", "bool", 0);
-            }
-            if (SimVar.GetSimVarValue("L:AP_LOC_ARMED", "bool") === 0) {
-                this._navModeSelector.onNavChangedEvent('LOC_PRESSED');
             }
         }
         else if (_event.indexOf("AP_VNAV") != -1) {

@@ -76,6 +76,9 @@
     /** The currently selected approach type. */
     this.approachMode = WT_ApproachType.NONE;
 
+    /** Last published ILS receiver index for PFD/AP alignment. */
+    this._publishedIlsIndex = 0;
+
     /** The vnav requested slot. */
     this.vnavRequestedSlot = undefined;
 
@@ -231,19 +234,50 @@
     this._groundFlcOffRequested = groundFlc;
 
     const planVersion = SimVar.GetSimVarValue("L:WT.FlightPlan.Version", "number");
-    if (planVersion != this.currentPlanVersion) {
+    const flightPlan = this.flightPlanManager && typeof this.flightPlanManager.getFlightPlan === "function"
+      ? this.flightPlanManager.getFlightPlan(0)
+      : null;
+    const procedureDetails = flightPlan && flightPlan.procedureDetails ? flightPlan.procedureDetails : null;
+    const approachIndex = procedureDetails ? procedureDetails.approachIndex : -1;
+    const destinationRunwayIndex = procedureDetails ? procedureDetails.destinationRunwayIndex : -1;
+    const destination = flightPlan && flightPlan.destinationAirfield;
+    const approaches = destination && destination.infos && destination.infos.approaches;
+    const approach = Array.isArray(approaches) && approachIndex >= 0 ? approaches[approachIndex] : null;
+    const approachName = approach && typeof approach.name === "string" ? approach.name : "";
+    const isClassifiableApproach = approachName.startsWith("RN")
+      || approachName.startsWith("NDB")
+      || approachName.startsWith("LOC")
+      || approachName.startsWith("VOR")
+      || approachName.startsWith("ILS")
+      || approachName.startsWith("LDA")
+      || approachName.startsWith("IGS");
+    const retryMissingApproach = flightPlan !== null && this.approachMode === WT_ApproachType.NONE && isClassifiableApproach;
+    if (planVersion != this.currentPlanVersion || retryMissingApproach) {
       this.currentPlanVersion = planVersion;
 
-      const flightPlan = this.flightPlanManager.getFlightPlan(0);
-      const approachIndex = flightPlan.procedureDetails.approachIndex;
-      const destinationRunwayIndex = flightPlan.procedureDetails.destinationRunwayIndex;
+      if (flightPlan !== null) {
+        if (approachIndex !== this.currentApproachIndex || retryMissingApproach) {
+          this.currentApproachIndex = approachIndex;
+          this.queueEvent(NavModeEvent.APPROACH_CHANGED);
+        } else if (approachIndex === -1 && this.currentDestinationRunwayIndex !== destinationRunwayIndex) {
+          this.currentDestinationRunwayIndex = destinationRunwayIndex;
+          this.queueEvent(NavModeEvent.APPROACH_CHANGED);
+        }
+      }
+    }
 
-      if (approachIndex !== this.currentApproachIndex) {
-        this.currentApproachIndex = approachIndex;
-        this.queueEvent(NavModeEvent.APPROACH_CHANGED);
-      } else if (approachIndex === -1 && this.currentDestinationRunwayIndex !== destinationRunwayIndex) {
-        this.currentDestinationRunwayIndex = destinationRunwayIndex;
-        this.queueEvent(NavModeEvent.APPROACH_CHANGED);
+    // Retry arming LOC/APP when APP was pressed before entering ILS range or before approach data loaded.
+    if (this._appPendingLocArm) {
+      const appArmed = SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1;
+      if (!appArmed
+        || this.currentLateralActiveState === LateralNavModeState.APPR
+        || this.currentLateralArmedState === LateralNavModeState.APPR) {
+        this._appPendingLocArm = false;
+      } else if (this.approachMode === WT_ApproachType.ILS
+        || this.approachMode === WT_ApproachType.RNAV
+        || (this.resolveIlsReceiver() !== null)) {
+        this._appPendingLocArm = false;
+        this.queueEvent(NavModeEvent.LOC_PRESSED);
       }
     }
   }
@@ -411,9 +445,69 @@
   }
 
   /**
+   * Reads a consistent single-receiver ILS snapshot without mixing receivers.
+   * @param {number} index MSFS NAV receiver index (1..4).
+   */
+  readIlsReceiverSnapshot(index) {
+    const frequency = SimVar.GetSimVarValue(`NAV ACTIVE FREQUENCY:${index}`, "MHz");
+    const rawIdent = SimVar.GetSimVarValue(`NAV IDENT:${index}`, "string");
+    const ident = typeof rawIdent === "string" ? rawIdent.trim() : "";
+    const hasNav = SimVar.GetSimVarValue(`NAV HAS NAV:${index}`, "Bool") !== 0;
+    const hasLoc = hasNav && SimVar.GetSimVarValue(`NAV HAS LOCALIZER:${index}`, "Bool") !== 0;
+    const hasGs = hasLoc && SimVar.GetSimVarValue(`NAV HAS GLIDE SLOPE:${index}`, "Bool") !== 0;
+    return {
+      index,
+      frequency: Number.isFinite(frequency) ? frequency : NaN,
+      ident,
+      hasNav,
+      hasLoc,
+      hasGs,
+      course: hasLoc ? SimVar.GetSimVarValue(`NAV LOCALIZER:${index}`, "Degrees") : NaN,
+      cdi: hasLoc ? SimVar.GetSimVarValue(`NAV CDI:${index}`, "Number") : NaN,
+      rawGsAngle: hasGs ? SimVar.GetSimVarValue(`NAV RAW GLIDE SLOPE:${index}`, "Degree") : NaN,
+      gsi: hasGs ? SimVar.GetSimVarValue(`NAV GSI:${index}`, "number") : NaN,
+      gsErrorDeg: hasGs ? SimVar.GetSimVarValue(`NAV GLIDE SLOPE ERROR:${index}`, "Degrees") : NaN,
+      gsLatLonAlt: hasGs ? SimVar.GetSimVarValue(`NAV GS LATLONALT:${index}`, "latlonalt") : null
+    };
+  }
+
+  /**
+   * Resolves a single valid ILS/LOC receiver.
+   * Preserves Captain Sim's FOUR_SLOTS convention (NAV3 = ILS1, NAV4 = ILS2)
+   * when FMS is selected, and strictly honors explicit NAV1/NAV2 selection.
+   */
+  resolveIlsReceiver() {
+    let candidates;
+    if (this.lNavModeState === LNavModeState.NAV1) {
+      candidates = [1];
+    } else if (this.lNavModeState === LNavModeState.NAV2) {
+      candidates = [2];
+    } else {
+      candidates = [3, 4, 1, 2];
+    }
+
+    let selected = null;
+    for (const idx of candidates) {
+      const snap = this.readIlsReceiverSnapshot(idx);
+      if (snap.hasLoc) {
+        selected = snap;
+        break;
+      }
+    }
+
+    const published = selected ? selected.index : 0;
+    if (published !== this._publishedIlsIndex) {
+      this._publishedIlsIndex = published;
+      SimVar.SetSimVarValue("L:WT_B777_ILS_NAV_INDEX", "number", published);
+    }
+    return selected;
+  }
+
+  /**
    * Handles when APPR LOC mode goes active.
    */
   handleLocActive() {
+    this._appPendingLocArm = false;
     if (this.currentLateralArmedState === LateralNavModeState.APPR) {
       this.currentLateralArmedState = LateralNavModeState.NONE;
       this.currentLateralActiveState = LateralNavModeState.APPR;
@@ -426,7 +520,13 @@
       SimVar.SetSimVarValue("L:WT_CJ4_LNAV_ON", "number", 0);
       SimVar.SetSimVarValue("L:AP_LNAV_ARMED", "number", 0);
       SimVar.SetSimVarValue("L:AP_HEADING_HOLD_ACTIVE", "number", 0);
-      Coherent.call("HEADING_BUG_SET", 1, SimVar.GetSimVarValue(`NAV LOCALIZER:3`, 'Degrees'));
+      const ils = this.resolveIlsReceiver();
+      const locCourse = ils && Number.isFinite(ils.course)
+        ? ils.course
+        : SimVar.GetSimVarValue(`NAV LOCALIZER:3`, 'Degrees');
+      if (Number.isFinite(locCourse)) {
+        Coherent.call("HEADING_BUG_SET", 1, locCourse);
+      }
     }
   }
 
@@ -1254,6 +1354,7 @@
    */
   handleHDGPressed() {
     if (!this.canSelectHeading()) return;
+    this._appPendingLocArm = false;
     this.endHeadingRollout();
     this.currentLateralActiveState = LateralNavModeState.HDG;
     this.cancelLnavForHeading();
@@ -1334,6 +1435,7 @@
     if (this.currentVerticalActiveState === VerticalNavModeState.GS) {
       return;
     }
+    this._appPendingLocArm = false;
     if (this.currentLateralArmedState !== LateralNavModeState.LNAV) {
       switch (this.currentLateralActiveState) {
         case LateralNavModeState.ATT:
@@ -1430,16 +1532,23 @@
   handleLOCPressed() {
 
     const setProperApprState = () => {
+      if (this.approachMode === WT_ApproachType.NONE || this.approachMode === WT_ApproachType.VISUAL) {
+        this.handleApproachChanged();
+      }
       switch (this.approachMode) {
         case WT_ApproachType.ILS:
         case WT_ApproachType.RNAV:
+          this._appPendingLocArm = false;
           this.currentLateralArmedState = this.currentLateralArmedState !== LateralNavModeState.APPR ? LateralNavModeState.APPR : LateralNavModeState.NONE;
           break;
         case WT_ApproachType.NONE:
         case WT_ApproachType.VISUAL:
-            const navSource = 3;
-            if (SimVar.GetSimVarValue(`NAV HAS LOCALIZER:` + navSource, 'Bool') !== 0) {
+            const ils = this.resolveIlsReceiver();
+            if (ils && ils.hasLoc) {
+              this._appPendingLocArm = false;
               this.currentLateralArmedState = this.currentLateralArmedState !== LateralNavModeState.APPR ? LateralNavModeState.APPR : LateralNavModeState.NONE;
+            } else if (SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1) {
+              this._appPendingLocArm = true;
             }
           break;
       }
@@ -1555,6 +1664,8 @@
           // WT owns slot 2 here. Native altitude feedback must not select MCP V/S.
           break;
         case VerticalNavModeState.GS:
+          // Active G/S owns vertical guidance; native altitude-lock feedback must not switch to V/S.
+          break;
         case VerticalNavModeState.PATH:
         case VerticalNavModeState.GP:
           this.engageVerticalSpeed(2);
@@ -1626,7 +1737,10 @@
     if (this.glidepathState === GlidepathStatus.GP_ACTIVE && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
       SimVar.SetSimVarValue("K:AP_PANEL_VS_HOLD", "number", 1);
     } else if (this.glideslopeState === GlideslopeStatus.GS_ACTIVE) {
-      SimVar.SetSimVarValue("K:AP_APR_HOLD_ON", "bool", 1);
+      // Single pitch owner: custom WT glideslope controller uses VS slot 2 rather than competing with native APR pitch.
+      if (!SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ACTIVE", "bool") && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
+        SimVar.SetSimVarValue("K:AP_PANEL_VS_HOLD", "number", 1);
+      }
     }
     SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
     SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
@@ -1657,13 +1771,17 @@
 
     let approach = undefined;
 
-    const flightPlan = this.flightPlanManager.getFlightPlan(0);
-    const destination = flightPlan.destinationAirfield;
-    if (destination) {
-      approach = destination.infos.approaches[flightPlan.procedureDetails.approachIndex];
+    const flightPlan = this.flightPlanManager && typeof this.flightPlanManager.getFlightPlan === "function"
+      ? this.flightPlanManager.getFlightPlan(0)
+      : null;
+    const destination = flightPlan && flightPlan.destinationAirfield;
+    const approaches = destination && destination.infos && destination.infos.approaches;
+    const approachIndex = flightPlan && flightPlan.procedureDetails ? flightPlan.procedureDetails.approachIndex : -1;
+    if (Array.isArray(approaches) && approachIndex >= 0) {
+      approach = approaches[approachIndex];
     }
 
-    const approachName = approach ? approach.name : '';
+    const approachName = approach && typeof approach.name === 'string' ? approach.name : '';
 
     if (approachName.startsWith('RN') || (approachName.startsWith('NDB') 
     || (approachName.startsWith('LOC') || (approachName.startsWith('VOR'))))) {
@@ -1679,7 +1797,7 @@
       // if (this.currentArmedVnavState === VerticalNavModeState.GS) {
       //   this.currentArmedVnavState = VerticalNavModeState.GP;
       // }
-    } else if (approachName.startsWith('ILS') || approachName.startsWith('LDA')) {
+    } else if (approachName.startsWith('ILS') || approachName.startsWith('LDA') || approachName.startsWith('IGS')) {
       this.approachMode = WT_ApproachType.ILS;
       if (this.currentLateralActiveState === LateralNavModeState.APPR) {
         this.isVNAVOn = false;
@@ -1763,6 +1881,7 @@
 
    releaseFlightModes() {
      this._pendingHoldFrom = undefined;
+     this._appPendingLocArm = false;
      this.endHeadingRollout();
      switch (this.currentLateralActiveState) {
        case LateralNavModeState.ATT:

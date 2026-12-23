@@ -70,6 +70,18 @@ class WT_VerticalAutopilot {
 		this._altInterceptValues = false;
 
 		this._priorVerticalModeState = undefined;
+
+		/** Shared single-receiver ILS glideslope capture/tracking state (APP-01). */
+		this._gsReceiverKey = undefined;
+		this._gsErrorSign = 1;
+		this._gsCurrentSnap = null;
+		this._gsLastErrorDeg = null;
+		this._gsPrevErrorDeg = undefined;
+		this._gsPrevVertErrorFt = undefined;
+		this._gsPrevTime = undefined;
+		this._gsSmoothedVs = undefined;
+		this._gsLastCmdVs = undefined;
+		this._gsActiveFlagsCleared = false;
 	}
 
     get vnavState() {
@@ -234,6 +246,17 @@ class WT_VerticalAutopilot {
 		return navSource;
     }
 
+    get ilsReceiverIndex() {
+        if (this._gsCurrentSnap && this._gsCurrentSnap.index > 0) {
+            return this._gsCurrentSnap.index;
+        }
+        if (this._navModeSelector && typeof this._navModeSelector.resolveIlsReceiver === 'function') {
+            const snap = this._navModeSelector.resolveIlsReceiver();
+            return snap ? snap.index : 0;
+        }
+        return this.navMode === 0 ? 3 : this.navMode;
+    }
+
     get modeSelectorPathStatus() {
         return this._navModeSelector.vPathState;
     }
@@ -259,7 +282,10 @@ class WT_VerticalAutopilot {
     }
 
     get glideslopeFpa() {
-        return SimVar.GetSimVarValue("NAV RAW GLIDE SLOPE:3", "Degree");
+        const raw = this._gsCurrentSnap && Number.isFinite(this._gsCurrentSnap.rawGsAngle)
+            ? this._gsCurrentSnap.rawGsAngle
+            : SimVar.GetSimVarValue(`NAV RAW GLIDE SLOPE:${this.ilsReceiverIndex || 3}`, "Degree");
+        return Number.isFinite(raw) && raw >= 1.5 && raw <= 6.0 ? raw : 3.0;
     }
 
     get approachMode() {
@@ -290,6 +316,7 @@ class WT_VerticalAutopilot {
      */
     update() {
         if (this.verticalMode === VerticalNavModeState.NONE) {
+            this.resetGlideslopeTracking();
             this._glideslopeStatus = GlideslopeStatus.NONE;
             this._glidepathStatus = GlidepathStatus.NONE;
             this._vnavPathStatus = VnavPathStatus.NONE;
@@ -299,28 +326,30 @@ class WT_VerticalAutopilot {
             this._priorVerticalModeState = undefined;
             return;
         }
+        //to force all of the other mode to stop
+        if (this.verticalMode === VerticalNavModeState.GA) {
+            if (this._glideslopeStatus !== GlideslopeStatus.NONE) {
+                this.cancelGlideslope();
+            }
+            if (this._glidepathStatus !== GlidepathStatus.NONE) {
+                this.cancelGlidepath();
+            }
+            this._vnavPathStatus = VnavPathStatus.NONE;
+            this._pathInterceptStatus = PathInterceptStatus.NONE;
+            this.setArmedApproachVerticalState();
+            this.wtAltituteManager();
+            return;
+        }
         if (this._navModeSelector.altIntervention) {
 			this._navModeSelector.altIntervention = false;
 			this._constraintStatus = ConstraintStatus.OBSERVING_CLIMB;
 			this.setConstraintAltitude(true);
 		}
-        //to force all of the other mode to stop
-        if (this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE && this._navModeSelector.currentVerticalActiveState != VerticalNavModeState.GA) {
-            if (!SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ACTIVE", "bool")) {
-                SimVar.SetSimVarValue("K:AP_APR_HOLD_ON", "bool", 1);
-                SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
-                SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
-                SimVar.SetSimVarValue("L:AP_VS_ACTIVE", "number", 0);
-                SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
-                this._navModeSelector.activateSpeedMode();
-                this._navModeSelector.currentVerticalActiveState = VerticalNavModeState.GS;
-            }
-            return;
-        }
         this._vnavState = this.checkVnavState();
         this._glidepathStatus = this.checkGlidepathStatus();
         this._glideslopeStatus = this.checkGlideslopeStatus();
-        switch (this._vnavPathStatus) {
+        const gsOwnsVertical = this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE;
+        switch (gsOwnsVertical ? VnavPathStatus.NONE : this._vnavPathStatus) {
             case VnavPathStatus.NONE:
                 break;
             case VnavPathStatus.PATH_EXISTS:
@@ -409,16 +438,19 @@ class WT_VerticalAutopilot {
                 break;
         }
 
+        const appIntent = SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1;
+        const locArmedOrActive = this.lateralMode === LateralNavModeState.APPR
+            || this._navModeSelector.currentLateralArmedState === LateralNavModeState.APPR;
         switch (this._glideslopeStatus) {
             case GlideslopeStatus.NONE:
                 break;
             case GlideslopeStatus.GS_CAN_ARM:
-                if (this.lateralMode === LateralNavModeState.APPR && this.approachMode !== WT_ApproachType.RNAV && SimVar.GetSimVarValue("L:AP_APP_ARMED", "bool") === 1) {
+                if (appIntent && locArmedOrActive && this.approachMode !== WT_ApproachType.RNAV) {
                     this._glideslopeStatus = GlideslopeStatus.GS_ARMED;
                 }
                 break;
             case GlideslopeStatus.GS_ARMED:
-                if (this.lateralMode !== LateralNavModeState.APPR || this.approachMode !== WT_ApproachType.ILS && this.navMode < 1) {
+                if (!appIntent || !locArmedOrActive || this.approachMode === WT_ApproachType.RNAV) {
                     console.log("GS Canceled");
                     this.cancelGlideslope();
                     break;
@@ -426,24 +458,60 @@ class WT_VerticalAutopilot {
                 if (this.canGlideslopeActivate()) {
                     console.log("GS Activated");
                     this.isVNAVOn = false;
-                    this._glideslopeStatus = GlideslopeStatus.GS_ACTIVE;
+                    this._glideslopeStatus = GlideslopeStatus.GS_CAPTURE;
+                    this.modeSelectorGlideslopeStatus = GlideslopeStatus.GS_ACTIVE;
                     this._vnavPathStatus = VnavPathStatus.NONE;
                     this._pathInterceptStatus = PathInterceptStatus.NONE;
+                    this._altInterceptValues = false;
+                    this._priorVerticalModeState = undefined;
+                    this._gsActiveFlagsCleared = false;
+                    this._gsSmoothedVs = Number.isFinite(this.verticalSpeed) ? this.verticalSpeed : 0;
+                    this._gsLastCmdVs = undefined;
+                    this.currentAltitudeTracking = AltitudeState.NONE;
+                    this.altitudeArmedState = VerticalNavModeState.NONE;
+                    this.verticalMode = VerticalNavModeState.GS;
+                    this._navModeSelector.queueEvent(NavModeEvent.GS_ACTIVE);
+                    this.clearCompetingVerticalFlagsForGs();
+                    this.setDonut(0);
+                    this.followGlideslope();
                 }
                 break;
+            case GlideslopeStatus.GS_CAPTURE:
             case GlideslopeStatus.GS_ACTIVE:
-                if (this.lateralMode !== LateralNavModeState.APPR || this.checkGlideslopeStatus(true) === GlideslopeStatus.NONE) {
+                if (!appIntent || this.lateralMode !== LateralNavModeState.APPR || this.approachMode === WT_ApproachType.RNAV) {
                     this.cancelGlideslope();
                     break;
                 }
+                if (!this._gsCurrentSnap || !this._gsCurrentSnap.hasGs || this._gsLastErrorDeg === null) {
+                    this.handleGlideslopeLost();
+                    break;
+                }
+                this.modeSelectorGlideslopeStatus = GlideslopeStatus.GS_ACTIVE;
+                this.verticalMode = VerticalNavModeState.GS;
+                this.currentAltitudeTracking = AltitudeState.NONE;
+                this.altitudeArmedState = VerticalNavModeState.NONE;
+                this.clearCompetingVerticalFlagsForGs();
                 this.setDonut(0);
                 this.followGlideslope();
                 break;
+            case GlideslopeStatus.GS_LOST:
+                if (appIntent && locArmedOrActive && this.approachMode !== WT_ApproachType.RNAV
+                    && this._gsCurrentSnap && this._gsCurrentSnap.hasGs && this._gsLastErrorDeg !== null) {
+                    this._glideslopeStatus = GlideslopeStatus.GS_ARMED;
+                }
+                break;
+        }
+
+        // Keep sample history aligned to the active single-receiver ILS snapshot.
+        if (this._gsLastErrorDeg !== null) {
+            this._gsPrevErrorDeg = this._gsLastErrorDeg;
         }
 
         switch (this.isVNAVOn) {
             case false:
-                if (this._glidepathStatus === GlidepathStatus.GP_ACTIVE || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE) {
+                if (this._glidepathStatus === GlidepathStatus.GP_ACTIVE
+                    || this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE
+                    || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE) {
                     break;
                 }
                 if (this.currentAltitudeTracking === AltitudeState.MANAGED) {
@@ -572,12 +640,128 @@ class WT_VerticalAutopilot {
         return false;
     }
 
+    resolveGlideslopeSnapshot() {
+        if (this._navModeSelector && typeof this._navModeSelector.resolveIlsReceiver === 'function') {
+            return this._navModeSelector.resolveIlsReceiver();
+        }
+        const navIndex = this.navMode === 0 ? 3 : this.navMode;
+        const hasNav = SimVar.GetSimVarValue(`NAV HAS NAV:${navIndex}`, "bool") !== 0;
+        const hasLoc = hasNav && SimVar.GetSimVarValue(`NAV HAS LOCALIZER:${navIndex}`, "bool") !== 0;
+        const hasGs = hasLoc && SimVar.GetSimVarValue(`NAV HAS GLIDE SLOPE:${navIndex}`, "bool") !== 0;
+        if (!hasLoc) return null;
+        return {
+            index: navIndex,
+            frequency: SimVar.GetSimVarValue(`NAV ACTIVE FREQUENCY:${navIndex}`, "MHz"),
+            ident: "",
+            hasNav,
+            hasLoc,
+            hasGs,
+            rawGsAngle: hasGs ? SimVar.GetSimVarValue(`NAV RAW GLIDE SLOPE:${navIndex}`, "Degree") : NaN,
+            gsi: hasGs ? SimVar.GetSimVarValue(`NAV GSI:${navIndex}`, "number") : NaN,
+            gsErrorDeg: hasGs ? SimVar.GetSimVarValue(`NAV GLIDE SLOPE ERROR:${navIndex}`, "Degrees") : NaN,
+            gsLatLonAlt: hasGs ? SimVar.GetSimVarValue(`NAV GS LATLONALT:${navIndex}`, "latlonalt") : null
+        };
+    }
+
+    /**
+     * Converts receiver glideslope error to canonical degrees (positive = above GS, negative = below GS).
+     * Accepts valid 0.0 and rejects missing/non-finite samples.
+     */
+    computeCanonicalGsErrorDeg(snap) {
+        if (!snap || !snap.hasLoc || !snap.hasGs) return null;
+        const err = snap.gsErrorDeg;
+        const gsi = snap.gsi;
+        const hasErr = Number.isFinite(err);
+        const hasGsi = Number.isFinite(gsi);
+        // Learn sign alignment from clear non-zero GSI samples (in this repo's ILSIndicator, GSI < 0 means below GS).
+        if (hasGsi && Math.abs(gsi) >= 5 && hasErr && Math.abs(err) > 0.01) {
+            this._gsErrorSign = Math.sign(err) === Math.sign(gsi) ? 1 : -1;
+        }
+        let errorDeg = null;
+        if (hasErr && !(Math.abs(err) < 0.005 && hasGsi && Math.abs(gsi) >= 10)) {
+            errorDeg = err * this._gsErrorSign;
+        } else if (hasGsi) {
+            errorDeg = (gsi / 119) * 0.7;
+        }
+        if (errorDeg === null || !Number.isFinite(errorDeg) || Math.abs(errorDeg) > 5.0) {
+            return null;
+        }
+        return errorDeg;
+    }
+
+    resetGlideslopeTracking() {
+        this._gsReceiverKey = undefined;
+        this._gsErrorSign = 1;
+        this._gsCurrentSnap = null;
+        this._gsLastErrorDeg = null;
+        this._gsPrevErrorDeg = undefined;
+        this._gsPrevVertErrorFt = undefined;
+        this._gsPrevTime = undefined;
+        this._gsSmoothedVs = undefined;
+        this._gsLastCmdVs = undefined;
+        this._gsActiveFlagsCleared = false;
+    }
+
+    clearCompetingVerticalFlagsForGs() {
+        if (this._gsActiveFlagsCleared) return;
+        this._gsActiveFlagsCleared = true;
+        SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_VNAV_ON", "number", 0);
+        SimVar.SetSimVarValue("L:AP_VNAV_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_FLC_ON", "number", 0);
+        SimVar.SetSimVarValue("L:AP_VS_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_VS_ON", "number", 0);
+        SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 0);
+        SimVar.SetSimVarValue("L:WT_CJ4_ALT_HOLD", "number", 0);
+    }
+
     canGlideslopeActivate() {
-		const gsi = SimVar.GetSimVarValue('NAV GSI:' + this.navMode, 'number');        //const gsi = SimVar.GetSimVarValue("NAV GSI:3", "number");
-        if (gsi < 50 && gsi > -50 && gsi != 0) {
+        // Boeing FCOM 4.20.14-16: require valid localizer capture before glideslope activation.
+        if (this.lateralMode !== LateralNavModeState.APPR) return false;
+        const snap = this._gsCurrentSnap;
+        const errorDeg = this._gsLastErrorDeg;
+        if (!snap || !snap.hasLoc || !snap.hasGs || errorDeg === null) return false;
+
+        const gs = Number.isFinite(this.groundSpeed) && this.groundSpeed > 60 ? this.groundSpeed : 150;
+        const captureThresholdDeg = Math.min(0.22, Math.max(0.10, 0.10 * (gs / 150)));
+        if (Math.abs(errorDeg) <= captureThresholdDeg) {
             return true;
         }
+        // Detect clean beam crossing between updates (direction and jump-bounded).
+        const prev = this._gsPrevErrorDeg;
+        if (Number.isFinite(prev) && prev * errorDeg < 0 && Math.abs(errorDeg - prev) <= 1.2) {
+            if ((prev < 0 && errorDeg >= 0 && errorDeg <= 0.5) || (prev > 0 && errorDeg <= 0 && errorDeg >= -0.35)) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    handleGlideslopeLost() {
+        this._glideslopeStatus = GlideslopeStatus.GS_LOST;
+        this.modeSelectorGlideslopeStatus = GlideslopeStatus.NONE;
+        this.setArmedApproachVerticalState();
+        this._gsPrevErrorDeg = undefined;
+        this._gsPrevVertErrorFt = undefined;
+        this._gsPrevTime = undefined;
+        this._gsSmoothedVs = undefined;
+        this._gsLastCmdVs = undefined;
+        this._gsActiveFlagsCleared = false;
+        // Arrest descent safely instead of chasing a missing glideslope beam.
+        if (!SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ACTIVE", "bool")) {
+            const alt = this.indicatedAltitude;
+            if (Number.isFinite(alt)) {
+                this._navModeSelector.pressureAltitudeTarget = alt;
+                this.verticalMode = VerticalNavModeState.ALT;
+                SimVar.SetSimVarValue("L:AP_ALT_HOLD_ACTIVE", "number", 1);
+            } else {
+                this.verticalMode = VerticalNavModeState.PTCH;
+                this._navModeSelector.engagePitch();
+            }
+            this.vsSlot = 2;
+            this.vsSlot2Value = 0;
+        }
     }
 
     cancelGlidepath() {
@@ -588,7 +772,9 @@ class WT_VerticalAutopilot {
 
     cancelGlideslope() {
         this._glideslopeStatus = GlideslopeStatus.NONE;
-        this.setArmedApproachVerticalState(this._glideslopeStatus);
+        this.modeSelectorGlideslopeStatus = GlideslopeStatus.NONE;
+        this.resetGlideslopeTracking();
+        this.setArmedApproachVerticalState();
         this._navModeSelector.currentArmedVnavState = VerticalNavModeState.NONE;
     }
 
@@ -632,39 +818,68 @@ class WT_VerticalAutopilot {
     }
 
     checkGlideslopeStatus(activeNavIndex = false) {
-        let navIndex = this.navMode == 0 ? 1 : this.navMode;            //let navIndex = 3;
-		if (activeNavIndex) {
-			navIndex = this.navMode;
-		}
-        const signal = SimVar.GetSimVarValue("NAV HAS NAV:" + navIndex, "bool") !== 0 ? true : false;
-        const isIls = signal ? SimVar.GetSimVarValue("NAV HAS LOCALIZER:" + navIndex, "bool") !== 0 : false;
-        const gs = isIls ? SimVar.GetSimVarValue("NAV HAS GLIDE SLOPE:" + navIndex, "bool") !== 0 : false;
+        const snap = this.resolveGlideslopeSnapshot();
+        this._gsCurrentSnap = snap;
+        const gs = !!(snap && snap.hasLoc && snap.hasGs);
+        const key = snap ? `${snap.index}:${Number.isFinite(snap.frequency) ? snap.frequency.toFixed(2) : 'NaN'}:${snap.ident || ''}` : undefined;
+
+        // Invalidate stale cached glideslope state whenever the receiver or tuned frequency changes.
+        if (key !== this._gsReceiverKey) {
+            const wasActive = this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE;
+            this._gsReceiverKey = key;
+            this._gsErrorSign = 1;
+            this._gsPrevErrorDeg = undefined;
+            this._gsPrevVertErrorFt = undefined;
+            this._gsPrevTime = undefined;
+            this._gsSmoothedVs = undefined;
+            this._gsLastCmdVs = undefined;
+            this._gsActiveFlagsCleared = false;
+            if (wasActive) {
+                this._gsLastErrorDeg = this.computeCanonicalGsErrorDeg(snap);
+                return gs ? GlideslopeStatus.GS_CAN_ARM : GlideslopeStatus.GS_LOST;
+            }
+        }
+
+        this._gsLastErrorDeg = gs ? this.computeCanonicalGsErrorDeg(snap) : null;
+        const valid = gs && this._gsLastErrorDeg !== null;
+
         switch (this._glideslopeStatus) {
             case GlideslopeStatus.NONE:
-                if (gs) {
+                if (valid) {
                     return GlideslopeStatus.GS_CAN_ARM;
                 }
                 break;
             case GlideslopeStatus.GS_CAN_ARM:
             case GlideslopeStatus.GS_ARMED:
-            case GlideslopeStatus.GS_ACTIVE:
-                if (!gs) {
+                if (!valid) {
                     return GlideslopeStatus.NONE;
                 }
+                break;
+            case GlideslopeStatus.GS_CAPTURE:
+            case GlideslopeStatus.GS_ACTIVE:
+                if (!valid) {
+                    return this._glideslopeStatus; // Transition to GS_LOST handled in update().
+                }
+                break;
+            case GlideslopeStatus.GS_LOST:
+                return GlideslopeStatus.GS_LOST;
         }
         return this._glideslopeStatus;
     }
 
     trackGlideslope() {
-        const gsi = SimVar.GetSimVarValue('NAV GSI:' + this.navMode, 'number'); //const gsi = SimVar.GetSimVarValue("NAV GSI:3", "number");
-        const gslla = SimVar.GetSimVarValue('NAV GS LATLONALT:' + this.navMode, 'latlonalt');   //const gslla = SimVar.GetSimVarValue("NAV GS LATLONALT:3", "latlonalt");
-        const distance = Avionics.Utils.computeDistance(this._vnav._currPos, gslla);
-        let correctedgsi = gsi;
-        if (distance) {
-            correctedgsi = gsi * Math.max(Math.min(distance, 10), 1);
+        const errorDeg = this._gsLastErrorDeg;
+        if (errorDeg === null || !Number.isFinite(errorDeg)) return null;
+        const snap = this._gsCurrentSnap;
+        let distanceNm = 5.0;
+        if (snap && snap.gsLatLonAlt && this._vnav && this._vnav._currPos && typeof Avionics !== 'undefined' && Avionics.Utils && typeof Avionics.Utils.computeDistance === 'function') {
+            const d = Avionics.Utils.computeDistance(this._vnav._currPos, snap.gsLatLonAlt);
+            if (Number.isFinite(d) && d > 0) {
+                distanceNm = d;
+            }
         }
-
-        return correctedgsi;
+        distanceNm = Math.max(0.5, Math.min(15, distanceNm));
+        return distanceNm * 6076.12 * Math.tan(errorDeg * (Math.PI / 180));
     }
 
     setVerticalNavModeState(state) {
@@ -824,16 +1039,63 @@ class WT_VerticalAutopilot {
     }
 
     followGlideslope() {
-        switch (this._pathInterceptStatus) {
-            case PathInterceptStatus.NONE:
-                this.managedAltitude = undefined;
-                this.manageAltitude();
-            case PathInterceptStatus.INTERCEPTING:
-                this.interceptPath(this.glideslopeFpa);
-                break;
-            case PathInterceptStatus.INTERCEPTED:
-                this.manageAltitude();
-                this.commandVerticalSpeed(this.glideslopeFpa, this.trackGlideslope());
+        // Yield vertical command if native MSFS glideslope is actively engaged externally (single pitch owner).
+        if (SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ACTIVE", "bool")) {
+            return;
+        }
+        const verticalErrorFt = this.trackGlideslope();
+        const errorDeg = this._gsLastErrorDeg;
+        if (verticalErrorFt === null || errorDeg === null) {
+            this.handleGlideslopeLost();
+            return;
+        }
+        const gs = Number.isFinite(this.groundSpeed) && this.groundSpeed > 60 ? this.groundSpeed : 150;
+        const fpa = this.glideslopeFpa;
+        const nominalVs = AutopilotMath.calculateVerticaSpeed(fpa, gs);
+        const now = performance.now();
+        let dtSec = this._gsPrevTime !== undefined ? (now - this._gsPrevTime) / 1000 : 0.5;
+        const validDt = Number.isFinite(dtSec) && dtSec >= 0.05 && dtSec <= 2.5;
+        if (!validDt) dtSec = 0.5;
+        this._gsPrevTime = now;
+
+        // Error rate damping (ft/s): negative feedback resists overshooting the beam from below or above.
+        let errRateFtPerSec = 0;
+        if (validDt && Number.isFinite(this._gsPrevVertErrorFt)) {
+            errRateFtPerSec = (verticalErrorFt - this._gsPrevVertErrorFt) / dtSec;
+            errRateFtPerSec = Math.max(-40, Math.min(40, errRateFtPerSec));
+        }
+        this._gsPrevVertErrorFt = verticalErrorFt;
+
+        const kP = 3.0; // fpm per foot of vertical error
+        const kD = 12.0; // fpm per ft/s of closure rate (0.2 fpm/fpm)
+        const maxDownExtra = Math.min(900, Math.abs(AutopilotMath.calculateVerticaSpeed(2.0, gs)));
+        const maxUpRelief = Math.abs(nominalVs) + 200;
+        const minVs = Math.max(-2000, nominalVs - maxDownExtra);
+        const maxVs = Math.min(200, nominalVs + maxUpRelief);
+        const rawTargetVs = nominalVs - kP * verticalErrorFt - kD * errRateFtPerSec;
+        const targetVs = Math.max(minVs, Math.min(maxVs, rawTargetVs));
+
+        if (!Number.isFinite(this._gsSmoothedVs)) {
+            this._gsSmoothedVs = Number.isFinite(this.verticalSpeed) ? this.verticalSpeed : nominalVs;
+        }
+        const tau = this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE ? 1.6 : 0.8;
+        const alpha = 1 - Math.exp(-dtSec / tau);
+        this._gsSmoothedVs += alpha * (targetVs - this._gsSmoothedVs);
+
+        if (this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE
+            && Math.abs(errorDeg) <= 0.08
+            && Math.abs(this._gsSmoothedVs - targetVs) <= 150) {
+            this._glideslopeStatus = GlideslopeStatus.GS_ACTIVE;
+        }
+
+        if (this.vsSlot != 2) {
+            this.vsSlot = 2;
+        }
+        this._navModeSelector.checkVerticalSpeedActive();
+        const commandVs = Math.round(this._gsSmoothedVs / 10) * 10;
+        if (this._gsLastCmdVs === undefined || Math.abs(commandVs - this._gsLastCmdVs) >= 10) {
+            this._gsLastCmdVs = commandVs;
+            this.vsSlot2Value = commandVs;
         }
     }
 
@@ -1405,6 +1667,16 @@ class WT_VerticalAutopilot {
      * Working Title custom altitude manager that tracks selected/managed/locked status and handles intercepts.
      */
     wtAltituteManager() {
+        // Active G/S or G/P owns vertical guidance; leave MCP missed-approach altitude and VS untouched.
+        if (this.verticalMode === VerticalNavModeState.GS
+            || this.verticalMode === VerticalNavModeState.GP
+            || this._glideslopeStatus === GlideslopeStatus.GS_CAPTURE
+            || this._glideslopeStatus === GlideslopeStatus.GS_ACTIVE) {
+            if (this.altitudeArmedState !== VerticalNavModeState.NONE) {
+                this.altitudeArmedState = VerticalNavModeState.NONE;
+            }
+            return;
+        }
         if (this.altSlot !== SimAltitudeSlot.MANAGED) {
             this._navModeSelector.setSimAltSlot(2);
         }
@@ -1661,7 +1933,9 @@ class GlideslopeStatus {
 GlideslopeStatus.NONE = 'NONE';
 GlideslopeStatus.GS_CAN_ARM = 'GS_CAN_ARM';
 GlideslopeStatus.GS_ARMED = 'GS_ARMED';
+GlideslopeStatus.GS_CAPTURE = 'GS_CAPTURE';
 GlideslopeStatus.GS_ACTIVE = 'GS_ACTIVE';
+GlideslopeStatus.GS_LOST = 'GS_LOST';
 
 class SimAltitudeSlot {
 }
