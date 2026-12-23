@@ -427,6 +427,84 @@ for (const reason of ['disarm', 'release', 'hold', 'reverse']) {
 console.log('PASS single press, partial TO/GA advance, full fallback, duplicate feedback and release');
 
 // ============================================================================
+// Exercise input events independently of the simulated lever readback.
+function setupPilotAxes() {
+    const h = setup();
+    let input;
+    context.Coherent.on = (event, handler) => {
+        assert.equal(event, 'keyIntercepted');
+        assert(!input);
+        input = handler;
+    };
+    Selector.connectThrottleInputs(h.display);
+    Selector.connectThrottleInputs(h.display);
+    h.input = (key, raw = 0, dt = 20) => {
+        h.sim.now += dt;
+        input(key, 0, raw, 0);
+    };
+    h.tick(1);
+    return h;
+}
+for (const key of ['AXIS_THROTTLE_SET', 'THROTTLE1_AXIS_SET_EX1', 'AXIS_THROTTLE2_SET', 'THROTTLE1_SET']) {
+    const h = setupPilotAxes();
+    h.vars['E:SIMULATION TIME'] = 30;
+    h.display.onEvent('THROTTLE_TO_GA');
+    h.tick(100);
+    const send = (pos, dt) => h.input(key, Math.round((key.includes('AXIS') ? 2 * pos - 1 : pos) * 16384) >>> 0, dt);
+    send(0.95);
+    send(0.94);
+    send(0.60, 250);
+    assert(!h.selector._servoOverride, 'ignore jitter and stale axis history');
+    send(0.49);
+    const before = h.hits('TRIGGER_KEY_EVENT');
+    send(0.35);
+    assert(h.selector._servoOverride, key);
+    assert.equal(h.hits('TRIGGER_KEY_EVENT'), before + 1);
+    assert.equal(h.vars['K:AP_N1_HOLD'], 0);
+    for (const i of [1, 2]) h.vars['GENERAL ENG THROTTLE LEVER POSITION:' + i] = 35;
+    h.vars['E:SIMULATION TIME'] = 39.99;
+    h.tick(15000);
+    assert.equal(h.hits('TRIGGER_KEY_EVENT'), before + 1, 'no automatic writes during override');
+    send(0.40);
+    h.vars['E:SIMULATION TIME'] = 40;
+    h.tick(50);
+    assert(!h.selector._servoOverride, 'fixed ten simulation seconds');
+    assert.equal(h.selector._togaAdvance.initial[0], 35);
+    h.tick(50);
+    assert(h.hits('TRIGGER_KEY_EVENT') > before + 2);
+}
+{
+    const h = setupPilotAxes();
+    h.sim.ground = false;
+    h.selector.currentAutoThrottleStatus = 'SPD';
+    for (let i = 0; i < 10; i++) h.input('THROTTLE_DECR', 0, 10);
+    assert(!h.selector._servoOverride);
+    h.input('THROTTLE_DECR', 0, 10);
+    assert(h.selector._servoOverride);
+    h.input('THROTTLE2_SET', 12000);
+    assert.deepEqual(h.writes.at(-1), ['TRIGGER_KEY_EVENT', 'THROTTLE2_SET', true, 12000, 0, 0]);
+    h.selector.disconnectAutoThrottle();
+    h.vars['E:SIMULATION TIME'] = 11;
+    h.selector.updateServoOverride(h.sim.now);
+    assert.equal(h.selector.currentAutoThrottleStatus, 'NONE');
+    assert(!h.selector._servoOverride);
+}
+{
+    const h = setupPilotAxes();
+    h.display.onEvent('THROTTLE_TO_GA');
+    h.input('THROTTLE_CUT');
+    assert.equal(h.selector.currentAutoThrottleStatus, 'NONE');
+    assert.equal(h.selector._togaAdvance, undefined);
+    h.selector.handleThrottleToHold();
+    const count = h.hits('TRIGGER_KEY_EVENT');
+    h.input('THROTTLE_SET', 10000);
+    h.input('THROTTLE_SET', 10100);
+    assert.equal(h.hits('TRIGGER_KEY_EVENT'), count, 'HOLD rejects small hardware jitter');
+    h.input('THROTTLE_SET', 9000);
+    assert.equal(h.hits('TRIGGER_KEY_EVENT'), count + 1);
+}
+console.log('PASS pilot input override, independent axes, ten-second servo release, HOLD, cut and disconnect');
+
 // TEST-01: Linked FD, AP engage/disconnect, ALT capture/hold, target changes,
 // duplicate commands and delayed simulator feedback.
 // ============================================================================

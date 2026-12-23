@@ -1047,9 +1047,126 @@
     // }
   }
 
+  // Observe pilot requests before native N1/speed control can erase the lever movement.
+  // The 787 uses independent, decaying travel per axis and one shared servo timeout.
+  static connectThrottleInputs(fmc) {
+    if (fmc._throttleKeys || typeof Coherent.on !== "function") return;
+    const keys = new Map();
+    for (const index of [0, 1, 2]) {
+      const lever = "THROTTLE" + (index || "");
+      for (const key of ["AXIS_" + lever + "_SET", lever + "_AXIS_SET_EX1", lever + "_SET",
+          lever + "_INCR", lever + "_DECR", lever + "_FULL", lever + "_CUT"]) {
+        keys.set(key, index);
+      }
+    }
+    for (let step = 1; step <= 9; step++) keys.set("THROTTLE_" + step + "0", 0);
+    keys.set("INCREASE_THROTTLE", 0);
+    keys.set("DECREASE_THROTTLE", 0);
+    keys.set("THROTTLE_INCR_SMALL", 0);
+    keys.set("THROTTLE_DECR_SMALL", 0);
+    fmc._throttleKeys = keys;
+    Coherent.on("keyIntercepted", (key, second, raw, third) => {
+      if (!keys.has(key)) return;
+      const selector = fmc._navModeSelector;
+      // Forward the original key with bypass when the pilot owns the levers.
+      // Preserve native bindings, including reverse and per-engine axes.
+      let forward = true;
+      try {
+        if (selector) forward = selector.acceptThrottleInput(keys.get(key), key, raw, performance.now());
+      } finally {
+        if (forward) Coherent.call("TRIGGER_KEY_EVENT", key, true, raw || 0, second || 0, third || 0);
+      }
+    });
+    for (const key of keys.keys()) Coherent.call("INTERCEPT_KEY_EVENT", key, 1);
+  }
+
+  acceptThrottleInput(index, key, raw, now) {
+    const mode = this.currentAutoThrottleStatus;
+    if (!Simplane.getAutoPilotThrottleArmed() || mode === AutoThrottleModeState.NONE) {
+      this._pilotAxes = undefined;
+      return true;
+    }
+    const isSet = key.includes("SET");
+    if (isSet && !Number.isFinite(raw)) return true;
+    const signed = raw | 0;
+    const position = key.includes("AXIS") ? (signed + 16384) / 32768 : signed / 16384;
+    // Keep the B77W's immediate idle/reverse escape for rejected takeoffs.
+    if ((isSet && position < 0) || (Simplane.getIsGrounded() &&
+        (key.endsWith("_CUT") || (isSet && position <= 0.02 && this._pilotAxes &&
+          this._pilotAxes.some((axis, i) => (!index || i === index - 1) && axis.set > 0.05))))) {
+      this.disconnectAutoThrottle();
+      return true;
+    }
+    if (this._servoOverride) return true;
+    if (!this._pilotAxes) this._pilotAxes = [{}, {}];
+    let pass = false;
+    for (let i = 0; i < 2; i++) {
+      if (index && i !== index - 1) continue;
+      const axis = this._pilotAxes[i];
+      if (mode === AutoThrottleModeState.HOLD) {
+        if (axis.origin === undefined) axis.origin = position;
+        if (!isSet || Math.abs(position - axis.origin) >= 0.02) axis.free = true;
+        axis.set = position;
+        pass = pass || axis.free;
+        continue;
+      }
+      const gap = now - axis.time;
+      const recent = gap >= 0 && gap <= 200 && axis.set !== undefined;
+      const change = isSet ? (recent ? position - axis.set : 0) : 0.02;
+      axis.travel = (gap >= 0 ? axis.travel * Math.pow(0.5, gap / 500) : 0) + change;
+      axis.time = now;
+      if (isSet) axis.set = position;
+      if (Math.abs(axis.travel) > 0.20) {
+        this.beginServoOverride();
+        return true;
+      }
+    }
+    return pass;
+  }
+
+  beginServoOverride() {
+    this._servoOverride = { start: SimVar.GetSimVarValue("E:SIMULATION TIME", "seconds") };
+    this._pilotAxes = undefined;
+    this._climbRamp = undefined;
+    SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+    Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
+  }
+
+  updateServoOverride(now) {
+    if (!this._servoOverride) return;
+    const mode = this.currentAutoThrottleStatus;
+    if (!Simplane.getAutoPilotThrottleArmed() || mode === AutoThrottleModeState.NONE) {
+      this.disconnectAutoThrottle();
+      return;
+    }
+    const lever = i => SimVar.GetSimVarValue("GENERAL ENG THROTTLE LEVER POSITION:" + i, "percent");
+    const actual = [lever(1), lever(2)];
+    if (actual.some(value => value < 0) || (Simplane.getIsGrounded() && actual.every(value => value <= 2))) {
+      this.disconnectAutoThrottle();
+      return;
+    }
+    const elapsed = SimVar.GetSimVarValue("E:SIMULATION TIME", "seconds") - this._servoOverride.start;
+    if (!(elapsed >= 10)) return;
+    this._servoOverride = undefined;
+    const ramp = this._togaAdvance;
+    if (mode === AutoThrottleModeState.THRREF && ramp && !ramp.handedOff && ramp.grounded === !!Simplane.getIsGrounded()) {
+      // A fresh sweep starts at the pilot's lever positions, never at the pre-override demand.
+      this.commandTogaThrust(ramp.grounded, now);
+    } else if (mode === AutoThrottleModeState.THRREF) {
+      this._togaAdvance = undefined;
+      this.activateThrustRefMode(!!ramp || this._usingTakeoffReference);
+    } else if (mode === AutoThrottleModeState.SPD) {
+      Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.AUTO);
+    } else if (mode === AutoThrottleModeState.THR || mode === AutoThrottleModeState.IDLE) {
+      SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
+    }
+  }
+
   // Move both levers on the input edge. Managed N1 control trims the initial
   // lever demand to the engine reference as the engines spool up.
   commandTogaThrust(grounded, now) {
+    this._pilotAxes = undefined;
+    this._servoOverride = undefined;
     const limit = this._fmc && this._fmc.getThrustTakeOffLimit();
     const reference = Number.isFinite(limit) && limit > 0 ? limit : 100;
     const demand = Math.min(100, reference);
@@ -1069,6 +1186,8 @@
   }
 
   disconnectAutoThrottle() {
+    this._pilotAxes = undefined;
+    this._servoOverride = undefined;
     const advancing = this._togaAdvance;
     this._climbRamp = undefined;
     this._monitorTakeoffHold = false;
@@ -1102,6 +1221,7 @@
   }
 
   checkTogaAdvance(now) {
+    if (this._servoOverride) return;
     const r = this._togaAdvance;
     if (!r) return;
     const ground = !!Simplane.getIsGrounded();
@@ -1177,6 +1297,11 @@
       return;
     }
     const enterManualOverride = () => {
+      // Keep the legacy feedback-only recovery below for installations without key events.
+      if (this._fmc && this._fmc._throttleKeys) {
+        this.beginServoOverride();
+        return;
+      }
       r.override = { last: actual.slice(), since: now };
       SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
       Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
@@ -1239,7 +1364,11 @@
       const actualRaw = Math.round(actual[i] * 16383 / 100);
       // Below the override threshold, A/T keeps control (pushing up or recovering small nudges).
       if (command > actualRaw || actual[i] > position + 1) {
-        SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", command);
+        if (this._fmc && this._fmc._throttleKeys) {
+          Coherent.call("TRIGGER_KEY_EVENT", "THROTTLE" + (i + 1) + "_SET", true, command, 0, 0);
+        } else {
+          SimVar.SetSimVarValue("K:THROTTLE" + (i + 1) + "_SET", "number", command);
+        }
       }
     }
     if (r.elapsed >= r.duration) {
@@ -2056,7 +2185,7 @@
          // Preserve the existing shallow VNAV descent schedule.
          this.currentAutoThrottleStatus = AutoThrottleModeState.THR;
          SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", 47.5);
-         SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
+         if (!this._servoOverride) SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
          this.isEarlyDescent = false;
        } else if (this.isVNAVOn) {
          this.activateIdleMode();
@@ -2066,7 +2195,7 @@
          this.currentAutoThrottleStatus = AutoThrottleModeState.THR;
          this._pendingHoldFrom = AutoThrottleModeState.THR;
          SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", 0);
-         SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
+         if (!this._servoOverride) SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
        }
      }
    }
@@ -2092,7 +2221,7 @@
      const limit = this._fmc && (takeoff ? this._fmc.getThrustTakeOffLimit() : this._fmc.getThrustClimbLimit());
      const reference = Number.isFinite(limit) && limit > 0 ? limit : fallback;
      SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(reference));
-     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
+     if (!this._servoOverride) SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
      return reference;
    }
 
@@ -2116,11 +2245,12 @@
        SimVar.SetSimVarValue("K:AP_MANAGED_SPEED_IN_MACH_OFF", "number", 1);
      }
      this.setAPSpeedHoldMode();
-     Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.AUTO);
+     if (!this._servoOverride) Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.AUTO);
      SimVar.SetSimVarValue("K:AP_PANEL_SPEED_ON", "Number", 1);	
    }
 
    beginClimbThrust(limit, now) {
+     if (this._servoOverride) return;
      const start = this._thrustRefN1;
      if (!Number.isFinite(start) || start === limit) {
        this.activateThrustRefMode(false);
@@ -2160,12 +2290,14 @@
      this._usingTakeoffReference = takeoff;
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.THRREF;
-     Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", takeoff ? ThrottleMode.TOGA : ThrottleMode.CLIMB);
+     if (!this._servoOverride) Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", takeoff ? ThrottleMode.TOGA : ThrottleMode.CLIMB);
      this._thrustRefN1 = this.setReferenceThrust(takeoff, takeoff ? 100 : 90);
      return this._thrustRefN1;
    }
 
    handleThrottleToHold() {
+     this._pilotAxes = undefined;
+     this._servoOverride = undefined;
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.HOLD;
      if (this.currentVerticalActiveState === VerticalNavModeState.FLC || SimVar.GetSimVarValue("L:AIRLINER_FLIGHT_PHASE", "number") !== 2 ||
@@ -2180,7 +2312,7 @@
      this._pendingHoldFrom = undefined;
      this.currentAutoThrottleStatus = AutoThrottleModeState.IDLE;
      SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", 0);
-     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
+     if (!this._servoOverride) SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
    }
 
    setAPSpeedHoldMode() {

@@ -1258,7 +1258,7 @@ class WT_VerticalAutopilot {
                     this.setDonut(0, true);
                 }
                 // Keep the TOGA workaround only while takeoff reference is actually commanded.
-                if (this._navModeSelector._usingTakeoffReference &&
+                if (!this._navModeSelector._servoOverride && this._navModeSelector._usingTakeoffReference &&
                     this._navModeSelector.currentAutoThrottleStatus === AutoThrottleModeState.THRREF &&
                     Simplane.getAutoPilotThrottleArmed() && !this._navModeSelector._togaAdvance) {
                     Coherent.call('GENERAL_ENG_THROTTLE_MANAGED_MODE_SET', ThrottleMode.TOGA);  //used to be nothing

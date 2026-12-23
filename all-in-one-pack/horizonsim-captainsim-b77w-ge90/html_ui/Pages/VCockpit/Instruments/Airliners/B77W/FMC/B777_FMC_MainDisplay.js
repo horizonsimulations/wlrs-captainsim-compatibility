@@ -172,6 +172,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         if (!this._registered) {
             RegisterViewListener("JS_LISTENER_KEYEVENT", () => {
                 console.log("JS_LISTENER_KEYEVENT registered.");
+                B777RSNavModeSelector.connectThrottleInputs(this);
                 RegisterViewListener("JS_LISTENER_FACILITY", () => {
                     console.log("JS_LISTENER_FACILITY registered.");
                     this._registered = true;
@@ -1059,6 +1060,9 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             SimVar.SetSimVarValue("L:AIRLINER_FMC_FORCE_NEXT_UPDATE", "number", 0);
             this.updateAutopilotCooldown = -1;
         }
+        if (this._navModeSelector && this._navModeSelector._servoOverride) {
+            this._navModeSelector.updateServoOverride(now);
+        }
         if (this._navModeSelector && this._navModeSelector._togaAdvance) {
             this._navModeSelector.checkTogaAdvance(now);
         } else if (this._navModeSelector && this._navModeSelector._monitorTakeoffHold) {
@@ -1172,7 +1176,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 let altitude = Simplane.getAltitudeAboveGround();
                 if (Number.isFinite(altitude) && altitude < 25 && this.throttleHasIdled === false &&
                     Simplane.getAutoPilotThrottleArmed() && this._navModeSelector.currentAutoThrottleStatus !== AutoThrottleModeState.NONE &&
-                    this._navModeSelector.currentAutoThrottleStatus !== AutoThrottleModeState.HOLD) {
+                    !this._navModeSelector._servoOverride && this._navModeSelector.currentAutoThrottleStatus !== AutoThrottleModeState.HOLD) {
                     this._navModeSelector.currentAutoThrottleStatus = AutoThrottleModeState.IDLE;
                     SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 1);
                     SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", 0);
