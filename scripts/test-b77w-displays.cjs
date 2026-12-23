@@ -60,3 +60,49 @@ for (const position of [100, 50, 0, NaN]) {
     assert.equal(gear.stripes[2].style.visibility, 'hidden');
 }
 console.log('PASS normal checklist selection, sensing, overrides, reset, completion and GEAR isolation');
+
+for (const page of ['Engine', 'Stat']) {
+    const path = root + 'B777_LowerEICAS_' + page;
+    const js = fs.readFileSync(path + '.js', 'utf8');
+    const html = fs.readFileSync(path + '.html', 'utf8');
+    for (const [, id] of js.matchAll(/querySelector\(["']#([\w-]+)["']\)/g)) {
+        assert.ok(html.includes('id="' + id + '"'), page + ' missing ' + id);
+    }
+    vm.runInContext(js, context);
+}
+const engine = new types['b777-lower-eicas-engine']();
+engine.ffValues = [{}, {}];
+engine.ffUnitLabel = {};
+vars['ENG FUEL FLOW GPH:1'] = 1200;
+vars['ENG FUEL FLOW GPH:2'] = NaN;
+for (const [unit, density, expected] of [['KG', 3, '3.6'], ['LBS', 6.7, '8.0']]) {
+    context.WTDataStore = { get: () => unit };
+    vars['FUEL WEIGHT PER GALLON'] = density;
+    engine.updateFuelFlow();
+    assert.equal(engine.ffValues[0].textContent, expected);
+    assert.equal(engine.ffValues[1].textContent, '---');
+    assert.equal(engine.ffUnitLabel.textContent, unit === 'KG' ? 'KG/HR X1000' : 'LB/HR X1000');
+}
+const stat = new types['b777-lower-eicas-stat']();
+stat.hydFlags = {};
+function indication() {
+    return { classList: { toggle(name, on) { this[name] = on; } } };
+}
+for (const side of 'LCR') {
+    stat.hydFlags[side] = indication();
+    stat['hydraulic' + side] = indication();
+    stat['hydQty' + side] = indication();
+}
+Object.assign(vars, { 'SIM ON GROUND': 1, 'HYDRAULIC RESERVOIR PERCENT:1': 45,
+    'HYDRAULIC RESERVOIR PERCENT:3': 60, 'HYDRAULIC RESERVOIR PERCENT:2': 125,
+    'L:B777_HYD_PRESS_L': 2400, 'L:B777_HYD_PRESS_C': 3000, 'L:B777_HYD_PRESS_R': NaN });
+stat.updateHydraulic(stat.readData());
+const flags = () => Object.values(stat.hydFlags).map(el => el.textContent);
+assert.deepEqual(flags(), ['LO', 'RF', 'OF']);
+assert.equal(stat.hydraulicL.classList.Amber, true);
+assert.equal(stat.hydraulicC.classList.Amber, false);
+assert.equal(stat.hydraulicR.textContent, '--');
+vars['SIM ON GROUND'] = 0;
+stat.updateHydraulic(stat.readData());
+assert.deepEqual(flags(), ['LO', '', '']);
+console.log('PASS ENG fuel flow units, missing data and STAT hydraulic flags');

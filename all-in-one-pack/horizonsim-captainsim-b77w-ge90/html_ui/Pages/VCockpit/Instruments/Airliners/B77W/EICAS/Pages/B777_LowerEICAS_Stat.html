@@ -2,101 +2,104 @@
 <link rel="stylesheet" href="./B777_LowerEICAS_Stat.css" />
 <script type="text/html" id="B777LowerEICASStatTemplate">
     <svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" style="background:black;">
-        
+
         <g id="Frame">
             <g id="Box">
-                <rect x="60" y="7" rx="8" ry="8" width="470" height="100"/>
-                <rect x="60" y="158" rx="8" ry="8" width="470" height="75"/> 
-                <rect x="60" y="263" rx="8" ry="8" width="470" height="55"/>
+                <rect x="60" y="14" rx="8" ry="8" width="470" height="96"/>
+                <rect x="60" y="152" rx="8" ry="8" width="470" height="84"/>
+                <rect x="60" y="264" rx="8" ry="8" width="470" height="52"/>
             </g>
             <g id="TextBox">
-                <rect x="248" y="0" rx="0" ry="0" width="91" height="20"/>
-                <rect x="274" y="150" rx="0" ry="0" width="32" height="20"/>
-                <rect x="259" y="250" rx="0" ry="0" width="62" height="20"/>
+                <rect x="236" y="4" rx="0" ry="0" width="118" height="20"/>
+                <rect x="270" y="142" rx="0" ry="0" width="50" height="20"/>
+                <rect x="250" y="254" rx="0" ry="0" width="90" height="20"/>
             </g>
+            <line id="clockDivider" x1="60" y1="504" x2="530" y2="504"/>
         </g>
 
         <g id="labels-info">
-            <text x="250" y="15">HYDRAULIC</text>
-            <text x="70" y="65">QTY</text>
-            <text x="70" y="92">PRESS</text>
-            <text x="178" y="42">L</text>
-            <text x="318" y="42">C</text>
-            <text x="458" y="42">R</text>
+            <text class="sectionTitle" x="295" y="20">HYDRAULIC</text>
+            <text x="76" y="68">QTY</text>
+            <text x="76" y="96">PRESS</text>
+            <text class="colCenter" x="180" y="42">L</text>
+            <text class="colCenter" x="320" y="42">C</text>
+            <text class="colCenter" x="460" y="42">R</text>
 
-            <text x="275" y="165">APU</text>
-            <text x="160" y="190">RPM</text>
-            <text x="330" y="190">EGT</text>
+            <text class="sectionTitle" x="295" y="158">APU</text>
+            <text x="115" y="188">RPM</text>
+            <text x="315" y="188">EGT</text>
 
-            <text x="70" y="215">OIL PRESS</text>
-            <text x="237" y="215">OIL TEMP</text>
-            <text x="405" y="215">OIL QTY</text>
-            <text x="260" y="270">OXYGEN</text>
+            <text x="76" y="218">OIL PRESS</text>
+            <text x="258" y="218">OIL TEMP</text>
+            <text x="412" y="218">OIL QTY</text>
+
+            <text class="sectionTitle" x="295" y="270">OXYGEN</text>
             <!-- HS-DISP: FCOM 1.30.19 shows CREW PRESS only. Passenger oxygen is chemical generators (FCOM 1.40.9). -->
-            <text x="200" y="300">CREW PRESS</text>
+            <text x="180" y="299">CREW PRESS</text>
             <!-- <text x="70" y="300">CREW PRESS</text> -->
             <!-- <text x="365" y="300">PASS PRESS</text> -->
         </g>
 
         <g id="values-info">
             <!--hydraulic QTY-->
-            <text x="157" y="65" class="hydralic" id="hydQtyL"></text>    
-            <text x="297" y="65" class="hydralic" id="hydQtyC"></text>
-            <text x="437" y="65" class="hydralic" id="hydQtyR"></text>
-            
+            <text x="180" y="68" class="hydraulic colCenter" id="hydQtyL"></text>
+            <text x="320" y="68" class="hydraulic colCenter" id="hydQtyC"></text>
+            <text x="460" y="68" class="hydraulic colCenter" id="hydQtyR"></text>
+
             <!--hyrdraulic PRESS-->
-            <text x="180" y="90" style="text-anchor:middle" class="hydraulic" id="pressL"></text>
-            <text x="320" y="90" style="text-anchor:middle" class="hydraulic" id="pressC"></text>
-            <text x="460" y="90" style="text-anchor:middle" class="hydraulic" id="pressR"></text>
+            <text x="180" y="96" class="hydraulic colCenter" id="pressL"></text>
+            <text x="320" y="96" class="hydraulic colCenter" id="pressC"></text>
+            <text x="460" y="96" class="hydraulic colCenter" id="pressR"></text>
 
             <!--APU-->
-            <text x="202" y="190" class="apu" id="RPM"></text>    <!--RPM-->
-            <text x="375" y="190" class="apu" id="EGT"></text>  <!--EGT-->
-            <text x="165" y="215" class="apu" id="apuOilPress"></text>   <!--oil press-->
-            <text x="340" y="215" class="apu" id="apuOilTemp"></text>   <!--oil temp-->
-            <text x="485" y="215" class="apu" id="apuOilQty"></text>   <!--oil qty-->
+            <text x="236" y="188" class="apu colEnd" id="RPM"></text>    <!--RPM-->
+            <text x="424" y="188" class="apu colEnd" id="EGT"></text>    <!--EGT-->
+            <text x="210" y="218" class="apu colEnd" id="apuOilPress"></text>   <!--oil press-->
+            <text x="392" y="218" class="apu colEnd" id="apuOilTemp"></text>    <!--oil temp-->
+            <text x="518" y="218" class="apu colEnd" id="apuOilQty"></text>     <!--oil qty-->
 
             <!--Oxygen-->
             <!-- HS-DISP: value set by B777_LowerEICAS_Stat.js (documented static value, no sim source) -->
-            <text x="330" y="300" id="crewOxyPress">1750</text>   <!--crew-->
+            <text x="382" y="299" class="colEnd" id="crewOxyPress">1750</text>   <!--crew-->
             <!-- <text x="178" y="300">1750</text> --> <!--crew, original position-->
             <!-- <text x="473" y="300">1440</text> --> <!--pass, removed: no passenger oxygen pressure on this airplane-->
         </g>
 
         <!-- HS-DISP: hydraulic reservoir flags LO (amber), RF / OF (white), FCOM 13.10.3 -->
         <g id="hyd-flags">
-            <text x="207" y="65" id="hydFlagL"></text>
-            <text x="347" y="65" id="hydFlagC"></text>
-            <text x="487" y="65" id="hydFlagR"></text>
+            <text x="210" y="68" id="hydFlagL"></text>
+            <text x="350" y="68" id="hydFlagC"></text>
+            <text x="490" y="68" id="hydFlagR"></text>
         </g>
 
         <!-- HS-DISP: status messages, most recent first, page number when more than one page (FCOM 15.10.17) -->
         <g id="status-messages">
-            <text x="70" y="352" id="statusMsg0"></text>
-            <text x="70" y="376" id="statusMsg1"></text>
-            <text x="70" y="400" id="statusMsg2"></text>
-            <text x="70" y="424" id="statusMsg3"></text>
-            <text x="70" y="448" id="statusMsg4"></text>
-            <text x="70" y="472" id="statusMsg5"></text>
-            <text x="530" y="496" id="statusPage"></text>
+            <text x="70" y="348" id="statusMsg0"></text>
+            <text x="70" y="372" id="statusMsg1"></text>
+            <text x="70" y="396" id="statusMsg2"></text>
+            <text x="70" y="420" id="statusMsg3"></text>
+            <text x="70" y="444" id="statusMsg4"></text>
+            <text x="70" y="468" id="statusMsg5"></text>
+            <text x="530" y="492" id="statusPage"></text>
         </g>
 
         <g id="unit">
-            <text x="190" y="215" class="apu" id="press-unit">PSI</text>
-            <text x="412" y="190" class="apu" id="egt-unit">C</text>  <!--EGT-->
-            <text x="365" y="215" class="apu" id="oilTemp-unit">C</text>  <!--oil temp-->
+            <text x="215" y="218" class="apu" id="press-unit">PSI</text>
+            <text x="429" y="188" class="apu" id="egt-unit">C</text>  <!--EGT-->
+            <text x="397" y="218" class="apu" id="oilTemp-unit">C</text>  <!--oil temp-->
+            <text x="388" y="299" id="crewOxyUnit">PSI</text>
         </g>
-    
+
         <g id="clock-labels">
-            <text x="255" y="520" class="utc">UTC</text>
-            <text x="353" y="520">DATE</text>
-            <text x="437" y="520">ELAPSED TIME</text>
+            <text class="colCenter" x="148" y="528">UTC</text>
+            <text class="colCenter" x="305" y="528">DATE</text>
+            <text class="colCenter" x="462" y="528">ELAPSED TIME</text>
         </g>
-    
+
         <g id="clock-values">
-            <text x="245" y="545" class="utc" id="utctime">00:00:00</text>
-            <text x="365" y="545" class="utc" id="date">01 JAN 24</text>
-            <text x="470" y="545" id="elapsedtime">00:00</text>
+            <text class="colCenter" x="148" y="556" id="utctime">00:00:00</text>
+            <text class="colCenter" x="305" y="556" id="date">01 JAN 24</text>
+            <text class="colCenter" x="462" y="556" id="elapsedtime">00:00</text>
         </g>
 
     </svg>

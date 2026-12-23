@@ -21,6 +21,8 @@ var B777_LowerEICAS_Stat;
     const HYD_QTY_LO = 0.50;
     const HYD_QTY_RF = 0.70;
     const HYD_QTY_OF = 1.20;
+    // Matches B777_LowerEICAS_INFO.js low hydraulic pressure amber threshold.
+    const HYD_PRESS_LOW = 2600;
 
     const STATUS_LINES_PER_PAGE = 6;
 
@@ -161,16 +163,24 @@ var B777_LowerEICAS_Stat;
         }
 
         updateHydraulic(data) {
-            this.setText(this.hydraulicL, data.hydPress.L === null ? DASHES : data.hydPress.L.toFixed(0));
-            this.setText(this.hydraulicC, data.hydPress.C === null ? DASHES : data.hydPress.C.toFixed(0));
-            this.setText(this.hydraulicR, data.hydPress.R === null ? DASHES : data.hydPress.R.toFixed(0));
+            const pressEls = { L: this.hydraulicL, C: this.hydraulicC, R: this.hydraulicR };
+            const qtyEls = { L: this.hydQtyL, C: this.hydQtyC, R: this.hydQtyR };
 
-            this.setText(this.hydQtyL, data.hydQty.L === null ? DASHES : data.hydQty.L.toFixed(2));
-            this.setText(this.hydQtyC, data.hydQty.C === null ? DASHES : data.hydQty.C.toFixed(2));
-            this.setText(this.hydQtyR, data.hydQty.R === null ? DASHES : data.hydQty.R.toFixed(2));
-
-            for (const side of ["L", "C", "R"])
-                this.updateHydFlag(this.hydFlags[side], data.hydQty[side], data.ground);
+            for (const side of ["L", "C", "R"]) {
+                const press = data.hydPress[side];
+                const qty = data.hydQty[side];
+                const pressEl = pressEls[side];
+                const qtyEl = qtyEls[side];
+                this.setText(pressEl, press === null ? DASHES : press.toFixed(0));
+                if (pressEl && pressEl.classList) {
+                    pressEl.classList.toggle("Amber", press !== null && press < HYD_PRESS_LOW);
+                }
+                this.setText(qtyEl, qty === null ? DASHES : qty.toFixed(2));
+                if (qtyEl && qtyEl.classList) {
+                    qtyEl.classList.toggle("Amber", qty !== null && qty < HYD_QTY_LO);
+                }
+                this.updateHydFlag(this.hydFlags[side], qty, data.ground);
+            }
         }
 
         updateHydFlag(flag, qty, ground) {
@@ -225,6 +235,8 @@ var B777_LowerEICAS_Stat;
 
         // Advance to the next page of status messages. Returns false when the last page is already shown,
         // so the caller can blank the display as the FCOM describes for the STAT switch (15.10.16).
+        // Wired in B777_EICAS.onEvent for EICAS_CHANGE_PAGE_STAT.
+        // Historical note, superseded by the STAT paging handler in B777_EICAS.onEvent.
         // Not yet wired: B777_EICAS.onEvent blanks on any repeated STAT press. See DISP-01-HANDOFF.md.
         showNextStatusPage() {
             if (!this.isInitialised)

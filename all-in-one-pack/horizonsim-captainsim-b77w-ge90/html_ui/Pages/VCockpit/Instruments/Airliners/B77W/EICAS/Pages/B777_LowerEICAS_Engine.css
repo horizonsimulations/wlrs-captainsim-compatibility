@@ -95,78 +95,129 @@ b777-eicas-gauge-dual {
 
 b777-lower-eicas-engine {
   position: relative;
-  left: 3.5%;
-  width: 95.5%;
-  top: 4.25%;
-  height: 88%;
+  left: 1%;
+  width: 99%;
+  top: 0%;
+  height: 95%;
   display: block; }
   b777-lower-eicas-engine svg {
     width: 100%;
     height: 100%; }
   b777-lower-eicas-engine text {
     fill: var(--eicasWhite);
-    font-size: 30px;
+    font-size: 26px;
     text-anchor: middle;
     alignment-baseline: baseline; }
   b777-lower-eicas-engine text.Label {
     fill: var(--eicasBlu);
-    font-size: 21px; }
+    font-size: 18px; }
+  b777-lower-eicas-engine text.SubLabel {
+    fill: var(--eicasBlu);
+    font-size: 14px; }
+  b777-lower-eicas-engine text.UnitLabel {
+    fill: var(--eicasBlu);
+    font-size: 11px;
+    letter-spacing: 0.5px; }
   b777-lower-eicas-engine #EngineStates text {
     fill: lime;
-    font-size: 16px; }
+    font-size: 15px;
+    text-anchor: middle; }
   b777-lower-eicas-engine #EngineStates .white {
     fill: var(--eicasWhite); }
-  b777-lower-eicas-engine #FFGauges {
-    top: 28%; }
-  b777-lower-eicas-engine #OilPGauges {
-    top: 45%; }
-  b777-lower-eicas-engine #OilTGauges {
-    top: 60%; }
-  b777-lower-eicas-engine #OilQGauges {
-    top: 69%; }
-  b777-lower-eicas-engine #VIBGauges {
-    top: 81%; }
 
-  
-  b777-lower-eicas-engine .gauge text {
+  b777-lower-eicas-engine .gauge text.valueText {
     text-anchor: end;
-    font-size: 50px;
-    letter-spacing: -4px; }
-  b777-lower-eicas-engine .gauge line, b777-lower-eicas-engine .gauge rect, b777-lower-eicas-engine .gauge path, b777-lower-eicas-engine .gauge polyline {
-        fill: none;
-        stroke: var(--eicasWhite);
-        stroke-width: 4px; }
-    b777-lower-eicas-engine .gauge path.mainArc path.predArc {
-        stroke-width: 4px; }
-    b777-lower-eicas-engine .gauge .throttleMarker {
-        stroke: var(--eicasWhite); }
-    b777-lower-eicas-engine .gauge .dangerMarker {
-        stroke: var(--eicasRed); }
-    b777-lower-eicas-engine .gauge .warningMarker {
-        stroke: var(--eicasYellow); }
-    b777-lower-eicas-engine .gauge .fill {
-        stroke: none;
-        fill: var(--eicasFill); }
-    b777-lower-eicas-engine .gauge text.danger, b777-lower-eicas-engine .gauge path.danger {
-        fill: var(--eicasRed); }
-    b777-lower-eicas-engine .gauge text.warning, b777-lower-eicas-engine .gauge path.warning {
-        fill: var(--eicasOrange); }
-    b777-lower-eicas-engine .gauge .cursor {
-        stroke: none;
-        fill: var(--eicasWhite); }
-      b777-lower-eicas-engine .gauge rect.invert {
-        fill: var(--eicasWhite); }
-      b777-lower-eicas-engine .gauge text.invert {
-        fill: var(--eicasBlack); }
+    font-size: 40px;
+    letter-spacing: -2px;
+    fill: var(--eicasWhite); }
+  b777-lower-eicas-engine .gauge line,
+  b777-lower-eicas-engine .gauge rect,
+  b777-lower-eicas-engine .gauge path,
+  b777-lower-eicas-engine .gauge polyline {
+    fill: none;
+    stroke: var(--eicasWhite);
+    stroke-width: 4px; }
+  b777-lower-eicas-engine .gauge path.mainArc {
+    stroke-width: 4px; }
+  b777-lower-eicas-engine .gauge .dangerMarker {
+    stroke: var(--eicasRed); }
+  b777-lower-eicas-engine .gauge .fill {
+    stroke: none;
+    fill: var(--eicasFill); }
+  b777-lower-eicas-engine .gauge.danger text.valueText {
+    fill: var(--eicasRed); }
+  b777-lower-eicas-engine .gauge.danger rect.valueTextBox,
+  b777-lower-eicas-engine .gauge.danger path.mainArc,
+  b777-lower-eicas-engine .gauge.danger line.normalMarker {
+    stroke: var(--eicasRed); }
+  b777-lower-eicas-engine .gauge.danger path.fill {
+    fill: var(--eicasRed); }
+  b777-lower-eicas-engine .gauge.warning text.valueText {
+    fill: var(--eicasOrange); }
+  b777-lower-eicas-engine .gauge.warning rect.valueTextBox,
+  b777-lower-eicas-engine .gauge.warning path.mainArc,
+  b777-lower-eicas-engine .gauge.warning line.normalMarker {
+    stroke: var(--eicasOrange); }
+  b777-lower-eicas-engine .gauge.warning path.fill {
+    fill: var(--eicasOrange); }
 
-  b777-lower-eicas-engine #FFBox rect{
-    fill: none; 
-    stroke: white;
+  b777-lower-eicas-engine #FFBox rect {
+    fill: none;
+    stroke: var(--eicasWhite);
+    stroke-width: 2.5px; }
+  b777-lower-eicas-engine #FFValue text {
+    fill: var(--eicasWhite);
+    font-size: 26px;
+    text-anchor: middle; }
+
+  b777-lower-eicas-engine line.scaleBar {
+    stroke: var(--eicasGrey);
     stroke-width: 2.5px;
-  }
-  b777-lower-eicas-engine #FFValue text{
-    fill: white; 
-    font-size: 28px;
-  }
-  
+    fill: none; }
+  b777-lower-eicas-engine line.scaleBandAmber,
+  b777-lower-eicas-engine line.scaleTickAmber {
+    stroke: var(--eicasOrange);
+    stroke-width: 3px;
+    fill: none; }
+  b777-lower-eicas-engine line.scaleBandDanger,
+  b777-lower-eicas-engine line.scaleTickDanger {
+    stroke: var(--eicasRed);
+    stroke-width: 3px;
+    fill: none; }
+  b777-lower-eicas-engine polygon.barPointer {
+    fill: var(--eicasWhite);
+    stroke: none; }
+  b777-lower-eicas-engine polygon.barPointer.warning {
+    fill: var(--eicasOrange); }
+  b777-lower-eicas-engine polygon.barPointer.danger {
+    fill: var(--eicasRed); }
 
+  b777-lower-eicas-engine text.paramValueLeft {
+    text-anchor: end;
+    font-size: 25px;
+    fill: var(--eicasWhite); }
+  b777-lower-eicas-engine text.paramValueRight {
+    text-anchor: start;
+    font-size: 25px;
+    fill: var(--eicasWhite); }
+  b777-lower-eicas-engine text.warning {
+    fill: var(--eicasOrange); }
+  b777-lower-eicas-engine text.danger {
+    fill: var(--eicasRed); }
+
+  b777-lower-eicas-engine rect.oilQtyBox {
+    display: none;
+    fill: var(--eicasWhite);
+    stroke: var(--eicasWhite);
+    stroke-width: 1px; }
+  b777-lower-eicas-engine rect.oilQtyBox.low {
+    display: block; }
+  b777-lower-eicas-engine text.oilQtyLo {
+    display: none;
+    fill: var(--eicasWhite);
+    font-size: 13px;
+    text-anchor: middle; }
+  b777-lower-eicas-engine text.oilQtyLo.low {
+    display: block; }
+  b777-lower-eicas-engine text.low:not(.oilQtyLo) {
+    fill: var(--eicasBlack); }

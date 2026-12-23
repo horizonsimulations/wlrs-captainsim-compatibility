@@ -4,6 +4,7 @@
   --eicasGrey: #c8c8c8;
   --eicasBlu: #00b7ff;
   --eicasFrameBlue: #00c3ff;
+  --eicasFrameBorderDarkBlue: #003444;
   --eicasGreen: lime;
   --eicasOrange: #FFB000;
   --eicasRed: red;
@@ -12,66 +13,58 @@
     font-family: "BoeingEFIS"; }
 
 @font-face {
-font-family: "BoeingEFIS";
-src: url("/Fonts/BoeingEFIS.ttf") format("truetype");
-font-weight: normal;
-font-style: normal; }
+  font-family: "BoeingEFIS";
+  src: url("/Fonts/BoeingEFIS.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal; }
 
 b777-lower-eicas-stat {
-position: relative;
-left: 0%;
-width: 100%;
-top: auto;
-height:100%;
-display: block; }
+  position: relative;
+  left: 0%;
+  width: 100%;
+  top: auto;
+  height: 100%;
+  display: block; }
 b777-lower-eicas-stat svg {
   width: 100%;
   height: 100%; }
 b777-lower-eicas-stat text {
   fill: var(--eicasBlu);
-  font-size: 19px; }
-b777-lower-eicas-stat #values-info text, b777-lower-eicas-stat #clock-values text {
+  font-size: 18px; }
+b777-lower-eicas-stat text.sectionTitle,
+b777-lower-eicas-stat text.colCenter {
+  text-anchor: middle; }
+b777-lower-eicas-stat text.colEnd {
+  text-anchor: end; }
+b777-lower-eicas-stat #values-info text,
+b777-lower-eicas-stat #clock-values text {
   fill: var(--eicasWhite);
   font-size: 22px; }
-
+b777-lower-eicas-stat #values-info text.Amber {
+  fill: var(--eicasOrange); }
 b777-lower-eicas-stat #unit text {
   fill: var(--eicasWhite);
-  font-size: 17px;
-}  
-
-b777-lower-eicas-stat #clock-labels {
-  transform: translateX(40px);
-}
-b777-lower-eicas-stat #clock-values {
-  transform: translateX(25px);
-}
-b777-lower-eicas-stat .utc {
-  transform: translateX(-15px);
-}
-b777-lower-eicas-stat #time {
-  transform: translateX(6px);
-}
-b777-lower-eicas-stat #Frame #Box rect{
+  font-size: 16px; }
+b777-lower-eicas-stat #Frame #Box rect {
   stroke: var(--eicasFrameBlue);
   stroke-width: 2px;
-}
-b777-lower-eicas-stat #Frame #TextBox rect{
-  fill: var(--eicasBlack);
-}
+  fill: none; }
+b777-lower-eicas-stat #Frame #TextBox rect {
+  fill: var(--eicasBlack); }
+b777-lower-eicas-stat #Frame #clockDivider {
+  stroke: var(--eicasFrameBorderDarkBlue);
+  stroke-width: 1.5px; }
 
 /* HS-DISP (DISP-01): hydraulic reservoir flags and status messages */
 b777-lower-eicas-stat #hyd-flags text {
   fill: var(--eicasWhite);
-  font-size: 19px;
-}
+  font-size: 17px;
+  text-anchor: start; }
 b777-lower-eicas-stat #hyd-flags text.Amber {
-  fill: var(--eicasOrange);
-}
+  fill: var(--eicasOrange); }
 b777-lower-eicas-stat #status-messages text {
   fill: var(--eicasWhite);
-  font-size: 22px;
-}
+  font-size: 22px; }
 b777-lower-eicas-stat #status-messages #statusPage {
   text-anchor: end;
-  font-size: 19px;
-}
+  font-size: 18px; }

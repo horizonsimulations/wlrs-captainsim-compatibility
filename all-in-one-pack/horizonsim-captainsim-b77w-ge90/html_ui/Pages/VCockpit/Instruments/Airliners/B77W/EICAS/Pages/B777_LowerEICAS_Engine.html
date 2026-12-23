@@ -1,60 +1,115 @@
 ﻿<link rel="stylesheet" href="./B777_LowerEICAS_Engine.css" />
 
 <script type="text/html" id="B777LowerEICASEngineTemplate">
-    <svg viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+    <svg id="LowerEngineSVG" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+        <g id="LowerEngineContent" transform="translate(0, -28)">
         <g id="EngineStates">
-            <text id="Engine1_State" x="10%" y="22%"></text>
-            <text id="Engine2_State" x="40%" y="22%"></text>
+            <text id="Engine1_State" x="78" y="44"></text>
+            <text id="Engine2_State" x="274" y="44"></text>
         </g>
 
         <g id="Labels">
-            <text class="Label" x="23.5%" y="20%">N</text>
-            <text class="Label" x="25%" y="21%">2</text>
-            <text class="Label" x="24.5%" y="31%">FF</text>
-            <text class="Label" x="17.25%" y="43%">OIL P</text>
-            <text class="Label" x="17.25%" y="58%">OIL T</text>
-            <text class="Label" x="17.25%" y="74%">OIL Q</text>
-            <text class="Label" x="17.25%" y="79%">VIB</text>
+            <text class="Label" x="172" y="102">N</text>
+            <text class="SubLabel" x="184" y="108">2</text>
+            <text class="Label" x="178" y="206">FF</text>
+            <text id="FFUnitLabel" class="UnitLabel" x="178" y="224">KG/HR X1000</text>
+            <text class="Label" x="178" y="296">OIL P</text>
+            <text class="Label" x="178" y="402">OIL T</text>
+            <text class="Label" x="178" y="474">OIL Q</text>
+            <text class="Label" x="178" y="547">VIB</text>
         </g>
-        <g id="GaugeTemplate2" class="gauge" transform="translate(-20, -80) scale(0.65)"> 
+
+        <g id="GaugeTemplate2" class="gauge">
             <path class="mainArc" d="M41 12 A96 96 0 1 0 220 60" />
             <path class="fill" d="M41 12 A96 96 0 0 0 220 60 L124 60" />
-            <rect x="127px" y="5px" width="120px" height="50px" />
-            <text class="valueText" x="240px" y="38px">0.0</text>
-            <line class="normalMarker" x1="0px" x2="111px" transform="translate(124, 60)" />
-            <line class="dangerMarker" x1="96px" x2="112px" transform="translate(124, 60)" />
+            <rect class="valueTextBox" x="125" y="3" width="126" height="50" />
+            <text class="valueText" x="241" y="42">0.0</text>
+            <line class="normalMarker" x1="0" x2="108" transform="translate(124, 60)" />
+            <line class="dangerMarker" x1="94" x2="112" transform="translate(124, 60)" />
         </g>
+
         <g id="PrimaryEngine">
-            <g id="N2_1_GAUGE" transform="translate(0, 90)"></g>
-            <g id="N2_2_GAUGE" transform="translate(180, 90)"></g>
+            <g id="N2_1_GAUGE" transform="translate(-2, 56) scale(0.60)"></g>
+            <g id="N2_2_GAUGE" transform="translate(194, 56) scale(0.60)"></g>
         </g>
 
         <g id="FFBox">
-            <rect x="30px" y="170px" width="75px" height="35px" />
-            <rect x="206px" y="170px" width="75px" height="35px" />
+            <rect id="FFBox1" x="32" y="188" width="92" height="36" />
+            <rect id="FFBox2" x="232" y="188" width="92" height="36" />
         </g>
 
         <g id="FFValue">
-            <text id="FFValue1" x="67px" y="190px">0.9</text>
-            <text id="FFValue2" x="242px" y="190px">0.9</text>
+            <text id="FFValue1" x="78" y="206" alignment-baseline="middle">0.0</text>
+            <text id="FFValue2" x="278" y="206" alignment-baseline="middle">0.0</text>
+        </g>
+
+        <!-- OIL P: 0-100 psi (red <= 10, amber 10-25) -->
+        <g id="OilPGauges">
+            <line class="scaleBar" x1="122" y1="256" x2="122" y2="336" />
+            <line class="scaleBandAmber" x1="122" y1="316" x2="122" y2="328" />
+            <line class="scaleBandDanger" x1="122" y1="328" x2="122" y2="336" />
+            <line class="scaleTickAmber" x1="116" y1="316" x2="122" y2="316" />
+            <line class="scaleTickDanger" x1="115" y1="328" x2="122" y2="328" />
+
+            <line class="scaleBar" x1="234" y1="256" x2="234" y2="336" />
+            <line class="scaleBandAmber" x1="234" y1="316" x2="234" y2="328" />
+            <line class="scaleBandDanger" x1="234" y1="328" x2="234" y2="336" />
+            <line class="scaleTickAmber" x1="234" y1="316" x2="240" y2="316" />
+            <line class="scaleTickDanger" x1="234" y1="328" x2="241" y2="328" />
+
+            <polygon id="OilP1_Pointer" class="barPointer" points="119,0 107,-5 107,5" transform="translate(0, 336)" />
+            <polygon id="OilP2_Pointer" class="barPointer" points="237,0 249,-5 249,5" transform="translate(0, 336)" />
+            <text id="OilP1_Value" class="paramValueLeft" x="100" y="296" alignment-baseline="middle">0</text>
+            <text id="OilP2_Value" class="paramValueRight" x="256" y="296" alignment-baseline="middle">0</text>
+        </g>
+
+        <!-- OIL T: 0-160 C (amber 132-143, red >= 143) -->
+        <g id="OilTGauges">
+            <line class="scaleBar" x1="122" y1="362" x2="122" y2="442" />
+            <line class="scaleBandAmber" x1="122" y1="370.5" x2="122" y2="376" />
+            <line class="scaleBandDanger" x1="122" y1="362" x2="122" y2="370.5" />
+            <line class="scaleTickAmber" x1="116" y1="376" x2="122" y2="376" />
+            <line class="scaleTickDanger" x1="115" y1="370.5" x2="122" y2="370.5" />
+
+            <line class="scaleBar" x1="234" y1="362" x2="234" y2="442" />
+            <line class="scaleBandAmber" x1="234" y1="370.5" x2="234" y2="376" />
+            <line class="scaleBandDanger" x1="234" y1="362" x2="234" y2="370.5" />
+            <line class="scaleTickAmber" x1="234" y1="376" x2="240" y2="376" />
+            <line class="scaleTickDanger" x1="234" y1="370.5" x2="241" y2="370.5" />
+
+            <polygon id="OilT1_Pointer" class="barPointer" points="119,0 107,-5 107,5" transform="translate(0, 442)" />
+            <polygon id="OilT2_Pointer" class="barPointer" points="237,0 249,-5 249,5" transform="translate(0, 442)" />
+            <text id="OilT1_Value" class="paramValueLeft" x="100" y="402" alignment-baseline="middle">0</text>
+            <text id="OilT2_Value" class="paramValueRight" x="256" y="402" alignment-baseline="middle">0</text>
+        </g>
+
+        <!-- OIL Q: digital readout with B777 inverted LO alert when <= 5 -->
+        <g id="OilQGauges">
+            <rect id="OilQ1_Box" class="oilQtyBox" x="48" y="458" width="58" height="30" />
+            <rect id="OilQ2_Box" class="oilQtyBox" x="250" y="458" width="58" height="30" />
+            <text id="OilQ1_Value" class="paramValueLeft" x="100" y="474" alignment-baseline="middle">0</text>
+            <text id="OilQ2_Value" class="paramValueRight" x="256" y="474" alignment-baseline="middle">0</text>
+            <text id="OilQ1_Lo" class="oilQtyLo" x="77" y="499">LO</text>
+            <text id="OilQ2_Lo" class="oilQtyLo" x="279" y="499">LO</text>
+        </g>
+
+        <!-- VIB: 0-5.0 units (amber >= 4.0; no GE90-115B hard redline) -->
+        <g id="VIBGauges">
+            <line class="scaleBar" x1="122" y1="512" x2="122" y2="582" />
+            <line class="scaleBandAmber" x1="122" y1="512" x2="122" y2="526" />
+            <line class="scaleTickAmber" x1="115" y1="526" x2="122" y2="526" />
+
+            <line class="scaleBar" x1="234" y1="512" x2="234" y2="582" />
+            <line class="scaleBandAmber" x1="234" y1="512" x2="234" y2="526" />
+            <line class="scaleTickAmber" x1="234" y1="526" x2="241" y2="526" />
+
+            <polygon id="VIB1_Pointer" class="barPointer" points="119,0 107,-5 107,5" transform="translate(0, 582)" />
+            <polygon id="VIB2_Pointer" class="barPointer" points="237,0 249,-5 249,5" transform="translate(0, 582)" />
+            <text id="VIB1_Value" class="paramValueLeft" x="100" y="547" alignment-baseline="middle">0.0</text>
+            <text id="VIB2_Value" class="paramValueRight" x="256" y="547" alignment-baseline="middle">0.0</text>
+        </g>
         </g>
     </svg>
-
-    <div id="OilPGauges" class="gauges">
-
-    </div>
-
-    <div id="OilTGauges" class="gauges">
-
-    </div>
-
-    <div id="OilQGauges" class="gauges">
-
-    </div>
-
-    <div id="VIBGauges" class="gauges">
-
-    </div>
 </script>
 
 <script type="text/html" import-script="/Pages/B77W_HorizonSim/WT/DataStore.js"></script> <!-- WT -->
