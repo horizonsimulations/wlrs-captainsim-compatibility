@@ -1849,13 +1849,11 @@
     if (this.currentVerticalActiveState === VerticalNavModeState.GA ||
         (this.glidepathState !== GlidepathStatus.GP_ACTIVE && this.glideslopeState !== GlideslopeStatus.GS_ACTIVE)) return;
 
-    if (this.glidepathState === GlidepathStatus.GP_ACTIVE && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
+    // Single pitch owner: custom WT glideslope controller uses VS slot 2 rather than competing with native APR pitch.
+    // followGlideslope owns V/S activation too. This event can arrive before its feedback.
+    if (this.glideslopeState !== GlideslopeStatus.GS_ACTIVE &&
+        this.glidepathState === GlidepathStatus.GP_ACTIVE && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
       SimVar.SetSimVarValue("K:AP_PANEL_VS_HOLD", "number", 1);
-    } else if (this.glideslopeState === GlideslopeStatus.GS_ACTIVE) {
-      // Single pitch owner: custom WT glideslope controller uses VS slot 2 rather than competing with native APR pitch.
-      if (!SimVar.GetSimVarValue("AUTOPILOT GLIDESLOPE ACTIVE", "bool") && !SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "Boolean")) {
-        SimVar.SetSimVarValue("K:AP_PANEL_VS_HOLD", "number", 1);
-      }
     }
     SimVar.SetSimVarValue("L:AP_VNAV_ARMED", "number", 0);
     SimVar.SetSimVarValue("L:AP_FLCH_ACTIVE", "number", 0);
@@ -1868,6 +1866,7 @@
    * Handles when the VPath state changes.
    */
   handleVPathActivate() {
+    if (this.currentVerticalActiveState === VerticalNavModeState.GS) return;
 
     switch (this.vPathState) {
       case VnavPathStatus.PATH_ACTIVE:

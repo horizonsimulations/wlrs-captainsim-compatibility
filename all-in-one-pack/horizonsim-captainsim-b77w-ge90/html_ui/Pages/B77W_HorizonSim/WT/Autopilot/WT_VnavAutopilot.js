@@ -1111,9 +1111,18 @@ class WT_VerticalAutopilot {
         if (this.vsSlot != 2) {
             this.vsSlot = 2;
         }
-        this._navModeSelector.checkVerticalSpeedActive();
+        // AP_PANEL_VS_HOLD toggles. A delayed second toggle can silently cancel
+        // tracking while the FMA still shows G/S. ON is safe to retry.
+        const vsActive = !!SimVar.GetSimVarValue("AUTOPILOT VERTICAL HOLD", "bool");
+        if (!vsActive) {
+            SimVar.SetSimVarValue("K:AP_PANEL_VS_ON", "number", 1);
+        }
         const commandVs = Math.round(this._gsSmoothedVs / 10) * 10;
-        if (this._gsLastCmdVs === undefined || Math.abs(commandVs - this._gsLastCmdVs) >= 10) {
+        // Native mode changes can replace the target with the current descent rate.
+        // Check actual slot feedback even when the calculated demand is unchanged.
+        const appliedVs = this.vsSlot2Value;
+        if (!vsActive || !Number.isFinite(appliedVs) || Math.abs(commandVs - appliedVs) >= 5 ||
+            this._gsLastCmdVs === undefined || Math.abs(commandVs - this._gsLastCmdVs) >= 10) {
             this._gsLastCmdVs = commandVs;
             this.vsSlot2Value = commandVs;
         }

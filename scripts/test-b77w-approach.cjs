@@ -117,7 +117,8 @@ function createApproachHarness() {
         if (type === 'SimVar') {
             if (key === 'K:VS_SLOT_INDEX_SET') vars['AUTOPILOT VS SLOT INDEX'] = value;
             else if (key === 'K:ALTITUDE_SLOT_INDEX_SET') vars['AUTOPILOT ALTITUDE SLOT INDEX'] = value;
-            else if (key === 'K:AP_PANEL_VS_HOLD' || key === 'K:AP_PANEL_VS_ON') vars['AUTOPILOT VERTICAL HOLD'] = value ? 1 : 0;
+            else if (key === 'K:AP_PANEL_VS_HOLD') vars['AUTOPILOT VERTICAL HOLD'] = 1 - vars['AUTOPILOT VERTICAL HOLD'];
+            else if (key === 'K:AP_PANEL_VS_ON') vars['AUTOPILOT VERTICAL HOLD'] = 1;
             else if (key === 'K:AP_PANEL_VS_OFF') vars['AUTOPILOT VERTICAL HOLD'] = 0;
             else if (key === 'K:AP_LOC_HOLD_ON') vars['AUTOPILOT APPROACH HOLD'] = 1;
             else if (key === 'K:AP_APR_HOLD_ON') { vars['AUTOPILOT APPROACH HOLD'] = 1; vars['AUTOPILOT GLIDESLOPE ARM'] = 1; }
@@ -640,6 +641,79 @@ test('12-DELAYED-SIMULATOR-FEEDBACK', () => {
     h.flushDelayedWrites();
     assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
     assert.equal(h.writesFor('K:AP_APR_HOLD_ON').length, 0);
+});
+
+test('GS-DELAYED-CAPTURE-FROM-FLC-193KT', () => {
+    const h = createApproachHarness();
+    h.sim.gs = 193;
+    h.sim.vs = -1550;
+    h.sim.alt = 1760;
+    h.sim.agl = 1730;
+    h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 5000;
+    h.selector.currentVerticalActiveState = h.exp.V.FLC;
+    h.selector.currentLateralActiveState = h.exp.L.APPR;
+    h.vars['L:AP_APP_ARMED'] = 1;
+    h.setIls(3, { dme: 6.6, gsi: -19 });
+    h.step(500);
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 0;
+    h.clearWrites();
+    h.sim.delayWrites = true;
+    const fma = h.step(500);
+    h.flushDelayedWrites();
+    assert.equal(fma.top, 'G/S');
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD'], 1, 'green G/S with V/S off after delayed capture');
+    assert.equal(h.writesFor('K:AP_PANEL_VS_HOLD').length, 0);
+    assert.equal(h.writesFor('K:AP_PANEL_VS_ON').length, 1);
+    let range = 6.6;
+    let error = -85;
+    const nominal = -101.2686667 * h.sim.gs * Math.tan(Math.PI / 60);
+    for (let i = 0; i < 100; i++) {
+        const deg = Math.atan2(error, range * 6076.12) * 180 / Math.PI;
+        h.setIls(3, { dme: range, gsi: Math.round(deg * 119 / 0.7), gsErrorDeg: deg });
+        h.step(500);
+        h.flushDelayedWrites();
+        assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
+        assert.equal(h.vars['AUTOPILOT VERTICAL HOLD'], 1);
+        assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'], 5000);
+        const cmd = h.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
+        h.sim.vs += (cmd - h.sim.vs) * 0.19;
+        h.sim.alt += h.sim.vs / 120;
+        error += (h.sim.vs - nominal) / 120;
+        range -= h.sim.gs / 7200;
+    }
+    assert(Math.abs(error) < 15, 'residual error ' + error);
+});
+
+test('GS-RESTORE-OVERWRITTEN-TARGET-WITHOUT-SPAM', () => {
+    const h = createApproachHarness();
+    h.sim.gs = 193;
+    h.sim.vs = -1025;
+    h.selector.currentLateralActiveState = h.exp.L.APPR;
+    h.setIls(3, { dme: 6.6, gsi: 0 });
+    h.pressApp();
+    for (let i = 0; i < 25; i++) h.step(500);
+    const demand = h.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
+    assert(Math.abs(demand + 1025) < 10);
+    h.clearWrites();
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] = -1550;
+    h.step(500);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], demand, 'unchanged demand must repair lost target');
+    h.step(500);
+    assert.equal(h.writesFor('AP_VS_VAR_SET_ENGLISH').length, 1);
+    h.vars['AUTOPILOT VS SLOT INDEX'] = 1;
+    h.vars['AUTOPILOT VERTICAL HOLD'] = 0;
+    h.step(500);
+    assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD'], 1);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], demand);
+    h.vars['AUTOPILOT GLIDESLOPE ACTIVE'] = 1;
+    h.vars['AUTOPILOT VERTICAL HOLD VAR:2'] = 0;
+    h.clearWrites();
+    h.step(500);
+    assert.equal(h.writesFor('AP_VS_VAR_SET_ENGLISH').length, 0);
+    h.vars['AUTOPILOT GLIDESLOPE ACTIVE'] = 0;
+    h.step(500);
+    assert.equal(h.vars['AUTOPILOT VERTICAL HOLD VAR:2'], demand);
 });
 
 test('13-VNAV-SPD-AND-PATH-AND-ALT-HOLD-TO-GS', () => {
