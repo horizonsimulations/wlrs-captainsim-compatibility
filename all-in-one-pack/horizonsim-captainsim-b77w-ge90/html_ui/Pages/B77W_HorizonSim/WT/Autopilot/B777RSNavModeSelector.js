@@ -297,6 +297,10 @@
     this.dispatchModeEvents();
     this.updateHeadingRollout();
     this.updateFlchHold();
+    // A delayed VNAV write can restore managed speed after the capture event.
+    if (this.currentAutoThrottleStatus === AutoThrottleModeState.SPD && this.approachUsesMcpSpeed()) {
+      this.selectApproachSpeed();
+    }
     if (publish) this.publishModes();
   }
 
@@ -2300,6 +2304,26 @@
      return reference;
    }
 
+   approachUsesMcpSpeed() {
+     return (this.currentVerticalActiveState === VerticalNavModeState.GS && this.glideslopeState === GlideslopeStatus.GS_ACTIVE) ||
+       (this.currentVerticalActiveState === VerticalNavModeState.GP && this.glidepathState === GlidepathStatus.GP_ACTIVE);
+   }
+
+   selectApproachSpeed() {
+     if (SimVar.GetSimVarValue("AUTOPILOT SPEED SLOT INDEX", "number") === 1) return;
+     // The MCP owns slot 1. Simplane can still report slot 2 until MSFS applies the switch.
+     const mach = Simplane.getAutoPilotMachModeActive();
+     const selected = mach ? SimVar.GetSimVarValue("AUTOPILOT MACH HOLD VAR:1", "mach")
+       : SimVar.GetSimVarValue("AUTOPILOT AIRSPEED HOLD VAR:1", "knots");
+     const valid = value => Number.isFinite(value) && value > 0 && (!mach || value < 1);
+     if (!valid(selected)) {
+       const current = mach ? Simplane.getAutoPilotMachHoldValue() : Simplane.getAutoPilotAirspeedHoldValue();
+       if (!valid(current)) return;
+       Coherent.call(mach ? "AP_MACH_VAR_SET" : "AP_SPD_VAR_SET", 1, current);
+     }
+     SimVar.SetSimVarValue("K:SPEED_SLOT_INDEX_SET", "number", 1);
+   }
+
    activateSpeedMode() {
      this._pendingHoldFrom = undefined;
      let slot = 1;
@@ -2309,7 +2333,10 @@
      this.currentAutoThrottleStatus = AutoThrottleModeState.SPD;
      SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
      SimVar.SetSimVarValue("L:AP_SPD_ACTIVE", "number", 1);
-     if (Simplane.getAutoPilotMachModeActive()) {
+     if (this.approachUsesMcpSpeed()) {
+       this.selectApproachSpeed();
+       SimVar.SetSimVarValue(Simplane.getAutoPilotMachModeActive() ? "K:AP_MANAGED_SPEED_IN_MACH_ON" : "K:AP_MANAGED_SPEED_IN_MACH_OFF", "number", 1);
+     } else if (Simplane.getAutoPilotMachModeActive()) {
        let currentMach = Simplane.getAutoPilotMachHoldValue();
        Coherent.call("AP_MACH_VAR_SET", slot, currentMach);
        SimVar.SetSimVarValue("K:AP_MANAGED_SPEED_IN_MACH_ON", "number", 1);

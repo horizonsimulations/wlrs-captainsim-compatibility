@@ -71,6 +71,7 @@ function createApproachHarness() {
         'AUTOPILOT ALTITUDE SLOT INDEX': 3,
         'AUTOPILOT ALTITUDE LOCK VAR:2': -5000,
         'AUTOPILOT ALTITUDE LOCK VAR:3': 2000,
+        'AUTOPILOT SPEED SLOT INDEX': 1,
         'AUTOPILOT AIRSPEED HOLD VAR:1': 150,
         'AUTOPILOT MACH HOLD VAR:1': 0.40,
         'AUTOPILOT AIRSPEED HOLD': 0,
@@ -115,7 +116,8 @@ function createApproachHarness() {
 
     const applyWrite = (type, key, unit, value) => {
         if (type === 'SimVar') {
-            if (key === 'K:VS_SLOT_INDEX_SET') vars['AUTOPILOT VS SLOT INDEX'] = value;
+            if (key === 'K:SPEED_SLOT_INDEX_SET') vars['AUTOPILOT SPEED SLOT INDEX'] = value;
+            else if (key === 'K:VS_SLOT_INDEX_SET') vars['AUTOPILOT VS SLOT INDEX'] = value;
             else if (key === 'K:ALTITUDE_SLOT_INDEX_SET') vars['AUTOPILOT ALTITUDE SLOT INDEX'] = value;
             else if (key === 'K:AP_PANEL_VS_HOLD') vars['AUTOPILOT VERTICAL HOLD'] = 1 - vars['AUTOPILOT VERTICAL HOLD'];
             else if (key === 'K:AP_PANEL_VS_ON') vars['AUTOPILOT VERTICAL HOLD'] = 1;
@@ -260,8 +262,8 @@ function createApproachHarness() {
             getAutoPilotActive: () => sim.ap,
             getAutoPilotFlightDirectorActive: i => (i === 1 ? sim.fd1 : sim.fd2),
             getAutoPilotMachModeActive: () => sim.machMode,
-            getAutoPilotAirspeedHoldValue: () => vars['AUTOPILOT AIRSPEED HOLD VAR:1'],
-            getAutoPilotMachHoldValue: () => vars['AUTOPILOT MACH HOLD VAR:1'],
+            getAutoPilotAirspeedHoldValue: () => vars['AUTOPILOT AIRSPEED HOLD VAR:' + vars['AUTOPILOT SPEED SLOT INDEX']],
+            getAutoPilotMachHoldValue: () => vars['AUTOPILOT MACH HOLD VAR:' + vars['AUTOPILOT SPEED SLOT INDEX']],
             getAutoPilotTOGAActive: () => Number(sim.toga),
             getAutoPilotThrottleArmed: () => sim.armed,
             getCurrentFlightPhase: () => sim.phase,
@@ -684,6 +686,60 @@ for (const dt of [500, 250]) test('GS-DELAYED-CAPTURE-FROM-FLC-193KT-' + dt, () 
     assert(Math.abs(error) < 15, 'residual error ' + error);
 });
 
+for (const mach of [false, true]) test('GS-MCP-SPEED-' + (mach ? 'MACH' : 'IAS'), () => {
+    const h = createApproachHarness();
+    const slot = 'AUTOPILOT SPEED SLOT INDEX';
+    const speed = mach ? 'AUTOPILOT MACH HOLD VAR:' : 'AUTOPILOT AIRSPEED HOLD VAR:';
+    const selected = mach ? 0.52 : 138;
+    h.sim.machMode = mach;
+    h.vars[slot] = 2;
+    h.vars[speed + 1] = selected;
+    h.vars[speed + 2] = mach ? 0.68 : 240;
+    h.selector.currentLateralActiveState = h.exp.L.APPR;
+    h.selector.isVNAVOn = true;
+    h.vars['L:WT_CJ4_VNAV_ON'] = 1;
+    h.setIls(3, { gsi: -60 });
+    h.pressApp();
+    h.step(250);
+    assert.equal(h.vars[slot], 2, 'arming retains managed speed');
+    h.setIls(3, { gsi: 0 });
+    h.sim.delayWrites = true;
+    assert.equal(h.step(250).top, 'G/S');
+    h.flushDelayedWrites();
+    h.sim.delayWrites = false;
+    assert.equal(h.vars[speed + 1], selected, 'capture overwrote MCP');
+    assert.equal(h.vars[slot], 1, 'still flying managed speed');
+    h.vars[speed + 1] = mach ? 0.50 : 135;
+    h.vars[slot] = 2;
+    h.clearWrites();
+    h.step(500);
+    assert.equal(h.vars[slot], 1, 'recover from stale managed slot');
+    assert.equal(h.vars[speed + h.vars[slot]], mach ? 0.50 : 135);
+    h.clearWrites();
+    h.step(500);
+    assert.equal(h.writesFor('K:SPEED_SLOT_INDEX_SET').length, 0);
+});
+
+test('GS-EMPTY-MCP-SEEDS-CURRENT-SPEED-ONCE', () => {
+    const h = createApproachHarness();
+    h.vars['AUTOPILOT SPEED SLOT INDEX'] = 2;
+    h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'] = 0;
+    h.vars['AUTOPILOT AIRSPEED HOLD VAR:2'] = 166;
+    h.selector.currentLateralActiveState = h.exp.L.APPR;
+    h.setIls(3, { gsi: 0 });
+    h.pressApp();
+    h.step(250);
+    h.step(250);
+    assert.equal(h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'], 166);
+    assert.equal(h.vars['AUTOPILOT SPEED SLOT INDEX'], 1);
+    h.fmc.onEvent('THROTTLE_TO_GA');
+    h.step(250);
+    h.clearWrites();
+    h.vars['AUTOPILOT SPEED SLOT INDEX'] = 2;
+    h.step(250);
+    assert.equal(h.writesFor('K:SPEED_SLOT_INDEX_SET').length, 0, 'release slot after GA');
+});
+
 test('GS-RW22R-RELEASE-STALE-ALTITUDE-AND-TRACK-ABOVE-BEAM', () => {
     const h = createApproachHarness();
     h.sim.gs = 135;
@@ -817,11 +873,15 @@ test('16-RNAV-GP-REGRESSION', () => {
     assert.equal(h.vap._glideslopeStatus, h.exp.GS.NONE, 'ILS G/S stays off on RNAV');
     assert.equal(fma.mid, 'G/P', 'White G/P armed');
 
+    h.vars['AUTOPILOT SPEED SLOT INDEX'] = 2;
+    h.vars['AUTOPILOT AIRSPEED HOLD VAR:2'] = 240;
     h.step(500); // activates GP_ACTIVE
     fma = h.step(500); // followGlidepath() intercepts and promotes verticalMode to GP
     assert.equal(h.vap._glidepathStatus, h.exp.GP.GP_ACTIVE);
     assert.equal(h.selector.currentVerticalActiveState, h.exp.V.GP);
     assert.equal(fma.top, 'G/P', 'Green G/P active');
+    assert.equal(h.vars['AUTOPILOT SPEED SLOT INDEX'], 1);
+    assert.equal(h.vars['AUTOPILOT AIRSPEED HOLD VAR:1'], 150);
 });
 
 test('17-FALSE-FLARE-PREVENTION-AND-TRUE-FLARE', () => {
