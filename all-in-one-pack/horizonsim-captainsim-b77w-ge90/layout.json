@@ -442,8 +442,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/B777RSNavModeSelector.js",
-      "size": 86367,
-      "date": 134424283522898475
+      "size": 94336,
+      "date": 134424748139426346
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/HoldsDirector.js",
@@ -457,8 +457,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/LocDirector.js",
-      "size": 4562,
-      "date": 133590671870899912
+      "size": 5398,
+      "date": 134424748139436396
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/NavToNavTransfer.js",
@@ -472,8 +472,8 @@
     },
     {
       "path": "html_ui/Pages/B77W_HorizonSim/WT/Autopilot/WT_VnavAutopilot.js",
-      "size": 75134,
-      "date": 134424283005033487
+      "size": 91595,
+      "date": 134424748139476529
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/ALT/B777_ALT.html",
@@ -572,18 +572,18 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_AIR.css",
-      "size": 2158,
-      "date": 134421145659265415
+      "size": 2236,
+      "date": 134424748139824720
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_AIR.html",
-      "size": 8260,
-      "date": 134421145754870552
+      "size": 8368,
+      "date": 134424748139824720
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_AIR.js",
-      "size": 12190,
-      "date": 134421145267329594
+      "size": 12420,
+      "date": 134424748139837566
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ECL.css",
@@ -607,13 +607,13 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ELEC.html",
-      "size": 7767,
-      "date": 134423030035616554
+      "size": 7898,
+      "date": 134424748139872607
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_ELEC.js",
-      "size": 8531,
-      "date": 134423030035616554
+      "size": 8706,
+      "date": 134424748139872607
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Engine.css",
@@ -682,13 +682,13 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_INFO.html",
-      "size": 4136,
-      "date": 134421035010890280
+      "size": 4203,
+      "date": 134424748139941512
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_INFO.js",
-      "size": 5769,
-      "date": 134421297745654073
+      "size": 5878,
+      "date": 134424748139951478
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Stat.css",
@@ -702,8 +702,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Stat.js",
-      "size": 14991,
-      "date": 134421052206111036
+      "size": 15307,
+      "date": 134424748139963082
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_UpperEICAS.css",
@@ -897,8 +897,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/Boeing777_FMC.js",
-      "size": 22632,
-      "date": 134423998681733987
+      "size": 22890,
+      "date": 134424748140305850
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/FMC/CS777-300ER_FMC.css",
@@ -1587,8 +1587,8 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/Boeing_FMA.js",
-      "size": 19835,
-      "date": 134420822057336459
+      "size": 20794,
+      "date": 134424748141228662
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/GPWS_Indicator.js",
@@ -1597,13 +1597,13 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/HSIndicator.js",
-      "size": 13608,
-      "date": 134421164821088727
+      "size": 13876,
+      "date": 134424748141251666
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/ILSIndicator.js",
-      "size": 30671,
-      "date": 134423981739025883
+      "size": 32315,
+      "date": 134424748141251666
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/PFD/VerticalSpeedIndicator.js",
