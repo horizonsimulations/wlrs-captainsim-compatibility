@@ -483,6 +483,74 @@ function setupPilotAxes() {
     h.tick(1);
     return h;
 }
+const thrustPage = vm.runInContext(fs.readFileSync(path.join(pages, fmc + 'B777_FMC_ThrustLimPage.js'), 'utf8') + '\nFMCThrustLimPage', context);
+// Native CLB reports 88.4 but both engines remain at 98 until lever correction.
+for (const exit of ['override', 'external', 'speed', 'disconnect', 'disarm', 'capture', 'ground', 'go-around']) {
+    const h = setupPilotAxes();
+    const { selector, vars, display, sim, tick, writes } = h;
+    Object.assign(sim, { ground: false, agl: 3500, ias: 230 });
+    display.currentFlightPhase = vars['L:AIRLINER_FLIGHT_PHASE'] = 3;
+    delete display.getThrustClimbLimit;
+    Object.assign(display, { getClimbThrustN1: () => 88.4, _thrustCLBMode: 0,
+        onLeftInput: [], onRightInput: [], simbrief: {}, clearDisplay() {}, setTemplate() {} });
+    thrustPage.ShowPage1(display);
+    vars['L:AIRLINER_THR_RED_ALT'] = 1500;
+    selector.currentVerticalActiveState = V.FLC;
+    selector.activateThrustRefMode(false);
+    const rpm = i => 'ENG N1 RPM:' + i;
+    const lever = i => 'GENERAL ENG THROTTLE LEVER POSITION:' + i;
+    for (const i of [1, 2]) {
+        vars[rpm(i)] = 98;
+        vars[lever(i)] = 80;
+    }
+    const commands = () => writes.filter(w => w[0] === 'TRIGGER_KEY_EVENT' && /^THROTTLE[12]_SET$/.test(w[1]));
+    function settle(target, first = false) {
+        for (let frame = 0; frame < 180; frame++) {
+            const before = commands().length;
+            tick(50);
+            if (first && frame < 18) assert.equal(commands().length, 0, 'allow transient spool lag');
+            for (const [, key, bypass, raw] of commands().slice(before)) {
+                assert.equal(bypass, true);
+                vars[lever(Number(key[8]))] = raw * 100 / 16383;
+            }
+            for (const i of [1, 2]) {
+                const steady = 98 + (vars[lever(i)] - 80) * (i === 1 ? 1 : 1.2);
+                vars[rpm(i)] += (steady - vars[rpm(i)]) * (1 - Math.exp(-50 / (i === 1 ? 800 : 1200)));
+            }
+        }
+        for (const i of [1, 2]) assert(Math.abs(vars[rpm(i)] - target) < 0.5, 'CLB N1 ' + vars[rpm(i)]);
+    }
+    settle(88.4, true);
+    if (exit === 'override') {
+        display.getClimbThrustN1 = () => 91;
+        for (const [button, target] of [[2, 82.4], [3, 73.8], [1, 91]]) {
+            display.onRightInput[button]();
+            settle(target);
+            assert(Math.abs(vars['AUTOPILOT THROTTLE MAX THRUST'] * 100 - target) < 0.01);
+        }
+    }
+    if (exit === 'override') {
+        h.input('AXIS_THROTTLE_SET', 10000);
+        h.input('AXIS_THROTTLE_SET', -10000);
+        assert(selector._servoOverride);
+    }
+    if (exit === 'speed') {
+        context.Simplane.getAutoPilotAirspeedHoldValue = () => 230;
+        selector.activateSpeedMode();
+    }
+    if (exit === 'disconnect') selector.disconnectAutoThrottle();
+    if (exit === 'disarm') sim.armed = false;
+    if (exit === 'external') vars[lever(1)] -= 20;
+    if (exit === 'capture') selector.currentVerticalActiveState = V.ALTCAP;
+    if (exit === 'ground') sim.ground = true;
+    if (exit === 'go-around') selector.currentVerticalActiveState = V.GA;
+    const before = commands().length;
+    vars[rpm(1)] = vars[rpm(2)] = 98;
+    for (let i = 0; i < 30; i++) tick(50);
+    assert.equal(commands().length, before, exit);
+}
+console.log('PASS 98 to 88.4 N1, CLB-1 / CLB-2 / CLB and eight control releases');
+
 for (const key of ['AXIS_THROTTLE_SET', 'THROTTLE1_AXIS_SET_EX1', 'AXIS_THROTTLE2_SET', 'THROTTLE1_SET']) {
     const h = setupPilotAxes();
     h.vars['E:SIMULATION TIME'] = 30;

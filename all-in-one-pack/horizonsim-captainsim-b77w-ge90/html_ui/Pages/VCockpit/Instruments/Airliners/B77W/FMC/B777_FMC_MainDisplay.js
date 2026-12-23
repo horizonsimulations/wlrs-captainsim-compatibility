@@ -1088,6 +1088,9 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
         if (this._navModeSelector && this._navModeSelector._climbRamp) {
             this._navModeSelector.updateClimbThrust(now);
         }
+        if (this._navModeSelector && this._navModeSelector.monitorClimbThrust) {
+            this._navModeSelector.monitorClimbThrust(now);
+        }
         // The cockpit and hardware both change native TO/GA. React to that edge
         // without sending another toggle or increasing the steady guidance update rate.
         if (this.updateAutopilotCooldown >= 0 && this._navModeSelector &&
@@ -1264,6 +1267,8 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                         Simplane.getAutoPilotThrottleArmed()) {
                         if (selector._usingTakeoffReference) {
                             selector.beginClimbThrust(limit, now);
+                        } else if (selector._climbTrim && selector._climbTrim.engines) {
+                            selector._thrustRefN1 = limit;
                         } else if (!Number.isFinite(selector._thrustRefN1) || Math.round(limit) !== Math.round(selector._thrustRefN1)) {
                             selector._thrustRefN1 = limit;
                             SimVar.SetSimVarValue("K:AP_N1_REF_SET", "number", Math.round(limit));

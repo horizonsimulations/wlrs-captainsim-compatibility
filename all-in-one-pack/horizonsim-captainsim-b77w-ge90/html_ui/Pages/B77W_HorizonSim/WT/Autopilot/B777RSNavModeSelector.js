@@ -1226,6 +1226,7 @@
   }
 
   disconnectAutoThrottle() {
+    this._climbTrim = undefined;
     this._pilotAxes = undefined;
     this._servoOverride = undefined;
     const advancing = this._togaAdvance;
@@ -1260,9 +1261,7 @@
       / (1 + end - 2 * (1 - end) / k);
   }
 
-  trimTakeoffLever(r, i, dt, sweep) {
-    const engine = r.trim[i];
-    const n1 = SimVar.GetSimVarValue("ENG N1 RPM:" + (i + 1), "percent");
+  trimN1Lever(engine, n1, demand, dt, ceiling) {
     if (!Number.isFinite(n1) || n1 <= 0 || dt <= 0) {
       engine.previous = undefined;
       engine.rate = 0;
@@ -1273,9 +1272,8 @@
     const rate = engine.previous === undefined ? 0 : (n1 - engine.previous) / dt;
     engine.previous = n1;
     engine.rate += (1 - Math.exp(-dt / 0.14)) * (rate - engine.rate);
-    const error = r.demand - n1 - engine.rate;
+    const error = demand - n1 - engine.rate;
     const velocity = Math.max(-12, Math.min(34, 1.4 * error));
-    const ceiling = r.elapsed < r.duration ? sweep : Math.max(r.initial[i], r.demand);
     engine.position = Math.max(0, Math.min(ceiling, engine.position + velocity * dt));
     return engine.position;
   }
@@ -1425,7 +1423,9 @@
     r.progress = B777RSNavModeSelector.thrustProgress(r.elapsed / r.duration);
     r.time = now;
     for (let i = 0; i < 2; i++) {
-      const position = r.trim ? this.trimTakeoffLever(r, i, dtMs / 1000, sweep(i)) : expected(i);
+      const position = r.trim ? this.trimN1Lever(r.trim[i],
+        SimVar.GetSimVarValue("ENG N1 RPM:" + (i + 1), "percent"), r.demand, dtMs / 1000,
+        r.elapsed < r.duration ? sweep(i) : Math.max(r.initial[i], r.demand)) : expected(i);
       const command = Math.round(position * 16383 / 100);
       const actualRaw = Math.round(actual[i] * 16383 / 100);
       // Below the override threshold, A/T keeps control (pushing up or recovering small nudges).
@@ -2328,6 +2328,63 @@
      }
    }
 
+   monitorClimbThrust(now) {
+     const phase = this._fmc.currentFlightPhase;
+     if (!this._fmc._throttleKeys || this._servoOverride || this._togaAdvance ||
+         this._climbRamp || this._usingTakeoffReference ||
+         this.currentAutoThrottleStatus !== AutoThrottleModeState.THRREF ||
+         this.currentVerticalActiveState !== VerticalNavModeState.FLC ||
+         (phase !== FlightPhase.FLIGHT_PHASE_CLIMB && phase !== FlightPhase.FLIGHT_PHASE_TAKEOFF) ||
+         !Simplane.getAutoPilotThrottleArmed() || this._fmc.departureUsesTakeoffThrust() !== false) {
+       this._climbTrim = undefined;
+       return;
+     }
+     const target = this._thrustRefN1;
+     const n1 = [1, 2].map(i => SimVar.GetSimVarValue("ENG N1 RPM:" + i, "percent"));
+     const actual = [1, 2].map(i => SimVar.GetSimVarValue("GENERAL ENG THROTTLE LEVER POSITION:" + i, "percent"));
+     if (!Number.isFinite(target) || target <= 0 || target > 110 ||
+         !n1.every(value => Number.isFinite(value) && value > 0 && value < 125) ||
+         !actual.every(value => Number.isFinite(value) && value >= 0 && value <= 100)) {
+       if (this._climbTrim && this._climbTrim.engines) this.disconnectAutoThrottle();
+       this._climbTrim = undefined;
+       return;
+     }
+     // Let native CLB settle first. Only take over for sustained excess N1.
+     let trim = this._climbTrim;
+     if (!trim || !trim.engines) {
+       if (!n1.some(value => value > target + 1.5)) {
+         this._climbTrim = undefined;
+         return;
+       }
+       if (!trim || now < trim.since || now - trim.time > 500) {
+         this._climbTrim = { since: now, time: now };
+         return;
+       }
+       trim.time = now;
+       if (now - trim.since < 1000) return;
+       trim.engines = actual.map(position => ({ position, rate: 0 }));
+       SimVar.SetSimVarValue("K:AP_N1_HOLD", "bool", 0);
+       Coherent.call("GENERAL_ENG_THROTTLE_MANAGED_MODE_SET", ThrottleMode.HOLD);
+       return;
+     }
+     // External controls can bypass the key listener. Yield on a large
+     // discrepancy rather than dragging a manually moved lever back.
+     if (actual.some((value, i) => Math.abs(value - trim.engines[i].position) > 8)) {
+       this._climbTrim = undefined;
+       this.beginServoOverride();
+       return;
+     }
+     const dt = Math.max(0, Math.min(100, now - trim.time)) / 1000;
+     trim.time = now;
+     for (let i = 0; i < 2; i++) {
+       const position = this.trimN1Lever(trim.engines[i], n1[i], target, dt, 100);
+       if (Math.abs(position - actual[i]) > 0.05) {
+         Coherent.call("TRIGGER_KEY_EVENT", "THROTTLE" + (i + 1) + "_SET", true,
+           Math.round(position * 16383 / 100), 0, 0);
+       }
+     }
+   }
+
    beginClimbThrust(limit, now) {
      if (this._servoOverride) return;
      const start = this._thrustRefN1;
@@ -2368,6 +2425,7 @@
    }
 
    activateThrustRefMode(takeoff = false) {
+     this._climbTrim = undefined;
      this._climbRamp = undefined;
      this._usingTakeoffReference = takeoff;
      this._pendingHoldFrom = undefined;
