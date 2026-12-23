@@ -643,7 +643,7 @@ test('12-DELAYED-SIMULATOR-FEEDBACK', () => {
     assert.equal(h.writesFor('K:AP_APR_HOLD_ON').length, 0);
 });
 
-test('GS-DELAYED-CAPTURE-FROM-FLC-193KT', () => {
+for (const dt of [500, 250]) test('GS-DELAYED-CAPTURE-FROM-FLC-193KT-' + dt, () => {
     const h = createApproachHarness();
     h.sim.gs = 193;
     h.sim.vs = -1550;
@@ -654,11 +654,11 @@ test('GS-DELAYED-CAPTURE-FROM-FLC-193KT', () => {
     h.selector.currentLateralActiveState = h.exp.L.APPR;
     h.vars['L:AP_APP_ARMED'] = 1;
     h.setIls(3, { dme: 6.6, gsi: -19 });
-    h.step(500);
+    h.step(dt);
     h.vars['AUTOPILOT VERTICAL HOLD'] = 0;
     h.clearWrites();
     h.sim.delayWrites = true;
-    const fma = h.step(500);
+    const fma = h.step(dt);
     h.flushDelayedWrites();
     assert.equal(fma.top, 'G/S');
     assert.equal(h.vars['AUTOPILOT VERTICAL HOLD'], 1, 'green G/S with V/S off after delayed capture');
@@ -667,19 +667,19 @@ test('GS-DELAYED-CAPTURE-FROM-FLC-193KT', () => {
     let range = 6.6;
     let error = -85;
     const nominal = -101.2686667 * h.sim.gs * Math.tan(Math.PI / 60);
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 50000 / dt; i++) {
         const deg = Math.atan2(error, range * 6076.12) * 180 / Math.PI;
         h.setIls(3, { dme: range, gsi: Math.round(deg * 119 / 0.7), gsErrorDeg: deg });
-        h.step(500);
+        h.step(dt);
         h.flushDelayedWrites();
         assert.equal(h.vars['AUTOPILOT VS SLOT INDEX'], 2);
         assert.equal(h.vars['AUTOPILOT VERTICAL HOLD'], 1);
         assert.equal(h.vars['AUTOPILOT ALTITUDE LOCK VAR:3'], 5000);
         const cmd = h.vars['AUTOPILOT VERTICAL HOLD VAR:2'];
-        h.sim.vs += (cmd - h.sim.vs) * 0.19;
-        h.sim.alt += h.sim.vs / 120;
-        error += (h.sim.vs - nominal) / 120;
-        range -= h.sim.gs / 7200;
+        h.sim.vs += (cmd - h.sim.vs) * (1 - Math.pow(0.81, dt / 500));
+        h.sim.alt += h.sim.vs * dt / 60000;
+        error += (h.sim.vs - nominal) * dt / 60000;
+        range -= h.sim.gs * dt / 3600000;
     }
     assert(Math.abs(error) < 15, 'residual error ' + error);
 });

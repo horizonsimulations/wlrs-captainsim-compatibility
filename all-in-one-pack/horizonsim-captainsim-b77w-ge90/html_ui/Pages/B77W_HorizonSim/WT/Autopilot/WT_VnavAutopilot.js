@@ -1003,8 +1003,8 @@ class WT_VerticalAutopilot {
             case PathInterceptStatus.INTERCEPTING:
                 let now = performance.now();
                 let dt = this._lastUpdateTime != undefined ? now - this._lastUpdateTime : 101;
-                this._lastUpdateTime = now;
-                if (dt > 100) {
+                if (dt > 100 && this._pathInterceptValues.increments !== 0) {
+                    this._lastUpdateTime = now;
                     if (this._pathInterceptValues.increments > 0) {
                         this._pathInterceptValues.verticalSpeed += 100;
                         this._pathInterceptValues.increments -= 1;
@@ -1075,7 +1075,8 @@ class WT_VerticalAutopilot {
         const now = performance.now();
         let dtSec = this._gsPrevTime !== undefined ? (now - this._gsPrevTime) / 1000 : 0.5;
         const validDt = Number.isFinite(dtSec) && dtSec >= 0.05 && dtSec <= 2.5;
-        if (!validDt) dtSec = 0.5;
+        // A next-frame MCP update must not look like half a second of elapsed time.
+        if (!Number.isFinite(dtSec) || dtSec < 0 || dtSec > 2.5) dtSec = 0.5;
         this._gsPrevTime = now;
 
         // Error rate damping (ft/s): negative feedback resists overshooting the beam from below or above.

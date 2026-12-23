@@ -195,6 +195,7 @@
    * @param {string} evt
    */
   onNavChangedEvent(evt) {
+    this.guidanceRequested = true;
     this.queueEvent(evt);
     this.processEvents();
   }
@@ -285,15 +286,21 @@
   /**
    * Processes queued state changes.
    */
-  processEvents() {
+  dispatchModeEvents() {
     while (this._eventQueue.length > 0) {
       const event = this._eventQueue.shift();
       this._handlers[event]();
     }
+  }
 
+  processEvents(publish = true) {
+    this.dispatchModeEvents();
     this.updateHeadingRollout();
     this.updateFlchHold();
+    if (publish) this.publishModes();
+  }
 
+  publishModes() {
     const getLateralAnnunciation = (mode, armed = false) => {
       if (mode === LateralNavModeState.APPR) {
         if (this.approachMode === WT_ApproachType.RNAV && this.lNavModeState === LNavModeState.FMS) {
@@ -319,7 +326,12 @@
       approachType: this.approachMode !== WT_ApproachType.NONE ? this.approachMode : ""
     };
     //WTDataStore.set('CJ4_fmaValues', JSON.stringify(fmaValues));
-    localStorage.setItem("CJ4_fmaValues", JSON.stringify(fmaValues));
+    const serialized = JSON.stringify(fmaValues);
+    if (serialized !== this._publishedModes || performance.now() - this._publishedModesAt >= 1000) {
+      localStorage.setItem("CJ4_fmaValues", serialized);
+      this._publishedModes = serialized;
+      this._publishedModesAt = performance.now();
+    }
   }
 
   /**

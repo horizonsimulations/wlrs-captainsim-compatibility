@@ -1077,7 +1077,14 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             this._navModeSelector.needsTogaUpdate()) {
             this.updateAutopilotCooldown = -1;
         }
-        if (this.updateAutopilotCooldown < 0) {
+        // Poll hardware independently of route prediction and speed scheduling.
+        // Coalesce cockpit button presses into one director pass on the next frame.
+        const fullUpdate = this.updateAutopilotCooldown <= 0 || !this._navModeSelector || dt < 0;
+        const selector = this._navModeSelector;
+        const guidanceDue = fullUpdate || selector.guidanceRequested ||
+            !Number.isFinite(this._lastGuidanceTime) || now - this._lastGuidanceTime >= 250;
+        if (guidanceDue || !Number.isFinite(this._lastModeTime) || now - this._lastModeTime >= 100) {
+            this._lastModeTime = now;
             let currentApMasterStatus = SimVar.GetSimVarValue("AUTOPILOT MASTER", "boolean");
             if (currentApMasterStatus != this._apMasterStatus) {
                 this._apMasterStatus = currentApMasterStatus;
@@ -1089,11 +1096,18 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                 this._navModeSelector = new B777RSNavModeSelector(this.flightPlanManager, this);
             }
             
+            if (!guidanceDue) {
+                selector.generateInputDataEvents();
+                selector.processEvents();
+                return;
+            }
+            this._lastGuidanceTime = now;
+            this._navModeSelector.guidanceRequested = false;
             //RUN VNAV ALWAYS
             if (this._vnav === undefined) {
                 this._vnav = new WT_BaseVnav(this.flightPlanManager, this);
                 this._vnav.activate();
-            } else {
+            } else if (fullUpdate) {
                 try {
                     this._vnav.update();
                 } catch (error) {
@@ -1113,7 +1127,7 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
             }
 
             this._navModeSelector.generateInputDataEvents();
-            this._navModeSelector.processEvents();
+            this._navModeSelector.processEvents(false);
 
             //RUN VERTICAL AP ALWAYS
             if (this._currentVerticalAutopilot === undefined) {
@@ -1126,6 +1140,11 @@ class B777_FMC_MainDisplay extends Boeing_FMC {
                     console.error(error);
                 }
             }
+
+            // Apply capture events and publish the resulting FMA in the same pass.
+            this._navModeSelector.dispatchModeEvents();
+            this._navModeSelector.publishModes();
+            if (!fullUpdate) return;
 
             // RUN SPEED RESTRICTION OBSERVER
             /*if (this._speedObs === undefined) {

@@ -505,6 +505,44 @@ for (const key of ['AXIS_THROTTLE_SET', 'THROTTLE1_AXIS_SET_EX1', 'AXIS_THROTTLE
 }
 console.log('PASS pilot input override, independent axes, ten-second servo release, HOLD, cut and disconnect');
 
+// Exercise the FMC scheduler at frame cadence, including its end-of-pass FMA.
+{
+    const { display, sim, vars, selector, tick } = setup();
+    context.Simplane.getAutoPilotAirspeedHoldValue = () => 150;
+    let predictions = 0, lateral = 0, vertical = 0;
+    display._vnav = { update() { predictions++; } };
+    display._lnav = { update() { lateral++; } };
+    display._currentVerticalAutopilot = { update() { vertical++; } };
+    tick(1);
+    vars['AUTOPILOT ALTITUDE LOCK VAR:3'] = 9000;
+    tick(99);
+    assert.equal(selector.selectedAlt1, 6000);
+    tick(1);
+    assert.equal(selector.selectedAlt1, 9000, 'hardware MCP change sampled at 100 ms');
+    assert.deepEqual([predictions, lateral, vertical], [1, 1, 1]);
+    tick(150);
+    assert.deepEqual([predictions, lateral, vertical], [1, 2, 2], 'directors update between route predictions');
+    tick(250);
+    assert.deepEqual([predictions, lateral, vertical], [2, 3, 3]);
+    display.onEvent('B777_FMC_1_AP_HEADING_SEL');
+    display.onEvent('B777_FMC_1_AP_HEADING_SEL');
+    display._currentVerticalAutopilot.update = () => {
+        vertical++;
+        selector.currentVerticalActiveState = V.GS;
+        selector.glideslopeState = 'GS_ACTIVE';
+        selector.queueEvent('gs_active');
+    };
+    tick(16);
+    assert.deepEqual([predictions, lateral, vertical], [2, 4, 4], 'one next-frame director pass');
+    assert.equal(sim.fma.verticalMode, V.GS);
+    assert.equal(sim.fma.autoThrottle, 'SPD', 'apply capture event before publishing FMA');
+    tick(16);
+    assert.equal(vertical, 4);
+    tick(1600);
+    assert.deepEqual([predictions, lateral, vertical], [3, 5, 5], 'no burst after a frame stall');
+}
+console.log('PASS AP input latency, director cadence, same-frame mode changes and frame stalls');
+
 // TEST-01: Linked FD, AP engage/disconnect, ALT capture/hold, target changes,
 // duplicate commands and delayed simulator feedback.
 // ============================================================================
