@@ -1,8 +1,8 @@
 // Read the Boeing template's logical switch values, independent of animation direction.
 function b777BearingSource(index) {
     const value = SimVar.GetSimVarValue("L:XMLVAR_NAV_AID_SWITCH_L" + index + "_State", "number");
-    if (value === 0) return NAV_AID_STATE.VOR;
-    if (value === 2) return NAV_AID_STATE.ADF;
+    if (value === 2) return NAV_AID_STATE.VOR;
+    if (value === 0) return NAV_AID_STATE.ADF;
     return NAV_AID_STATE.OFF;
 }
 

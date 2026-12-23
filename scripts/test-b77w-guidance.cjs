@@ -2693,7 +2693,7 @@ console.log('PASS lagged climb and descent level-off, stable altitude guard and 
         const label = Object.assign(Object.create(aid.prototype), { index, aircraft: 777, parent: { style: {} } });
         const pointer = Object.assign(Object.create(compass.prototype), { gps: { radioNav: { getVORBeacon: () => ({id:1,radial:1}) } } });
         vars['ADF SIGNAL:' + index] = 1;
-        for (const [raw, expected] of [[0,state.VOR],[1,state.OFF],[2,state.ADF],[1,state.OFF]]) {
+        for (const [raw, expected] of [[2,state.VOR],[1,state.OFF],[0,state.ADF],[1,state.OFF]]) {
             vars['L:XMLVAR_NAV_AID_SWITCH_L' + index + '_State'] = raw;
             assert.equal(source(index), expected);
             label.setState(source(index));
