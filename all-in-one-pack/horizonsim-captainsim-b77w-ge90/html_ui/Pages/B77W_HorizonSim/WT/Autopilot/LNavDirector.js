@@ -97,7 +97,8 @@ class LNavDirector {
 		this.options.degreesRollout = this.options.maxBankAngle / 2;
 
 		const rateOfTurn = this.calculateRateOfTurn(this.options.maxBankAngle * Avionics.Utils.DEG2RAD);
-		this.options.bankRate = rateOfTurn[0];
+		// Heading rate limits the course change, not how fast the wings roll.
+		this.turnRate = rateOfTurn[0];
 
 		//console.log("RATE delta: " + Math.abs(Simplane.getTurnRate() * Avionics.Utils.RAD2DEG - rateOfTurn[0]));
 		//console.log('Max aircraft bank: ' + this.options.maxBankAngle);
@@ -211,10 +212,10 @@ class LNavDirector {
 			this.sequenceToNextWaypoint(planeState, activeWaypoint);
 			return;
 		} else {
-			const planeToActiveBearing = planeLatLon.initialBearingTo(activeLatLon);
-			const nextStartTrack = nextWaypoint ? activeLatLon.initialBearingTo(nextLatLon) : planeToActiveBearing;
+			const inboundTrack = new LatLon(previousWaypoint.infos.coordinates.lat, previousWaypoint.infos.coordinates.long).finalBearingTo(activeLatLon);
+			const nextStartTrack = nextWaypoint ? activeLatLon.initialBearingTo(nextLatLon) : inboundTrack;
 
-			const anticipationDistance = this.getAnticipationDistance(planeState, Avionics.Utils.diffAngle(planeToActiveBearing, nextStartTrack));
+			const anticipationDistance = this.getAnticipationDistance(planeState, Avionics.Utils.diffAngle(inboundTrack, nextStartTrack));
 			if (nextWaypoint && !nextWaypoint.isFlyover) {
 
 				if (distanceToActive < anticipationDistance) {
@@ -254,14 +255,12 @@ class LNavDirector {
 	handleTurnCompleting(planeState, dtk, previousWaypoint, activeWaypoint, navSensitivity, navSensitivityScalar) {
 		const currentTrack = Number.isFinite(planeState.trueTrack) ? planeState.trueTrack : planeState.trueHeading;
 		const angleDiffToTarget = Avionics.Utils.diffAngle(currentTrack, dtk);
-		if (Math.abs(angleDiffToTarget) < this.options.degreesRollout || this.navModeSelector.currentLateralActiveState !== LateralNavModeState.LNAV) {
+		const engaged = this.navModeSelector.currentLateralActiveState === LateralNavModeState.LNAV;
+		if (Math.abs(angleDiffToTarget) < this.options.degreesRollout || !engaged) {
 			this.state = LNavState.TRACKING;
-		} else {
-			const turnDirection = Math.sign(angleDiffToTarget);
-			const targetHeading = AutopilotMath.normalizeHeading(planeState.trueHeading + (turnDirection * 90));
-
-			LNavDirector.trackLeg(previousWaypoint.infos.coordinates, activeWaypoint.infos.coordinates, planeState, navSensitivity, navSensitivityScalar, false);
-			LNavDirector.setCourse(targetHeading, planeState);
+		}
+		if (engaged) {
+			LNavDirector.trackLeg(previousWaypoint.infos.coordinates, activeWaypoint.infos.coordinates, planeState, navSensitivity, navSensitivityScalar);
 		}
 	}
 
@@ -330,7 +329,11 @@ class LNavDirector {
 		//const turnRadius = LNavDirector.turnRadiusTest(planeState.trueAirspeed - headwind, this.options.maxBankAngle);
 
 		const bankDiff = (Math.sign(turnAngle) * this.options.maxBankAngle) - planeState.bankAngle;
-		const enterBankDistance = (Math.abs(bankDiff) / this.options.bankRate) * (speed / 3600);
+		// A shallow bend needs only a fraction of the roll-in time. Use half
+		// the roll interval as lead because the aircraft is already turning.
+		const rollSeconds = Math.abs(bankDiff) / this.options.bankRate;
+		const turnSeconds = this.turnRate > 0 ? Math.abs(turnAngle) / this.turnRate : rollSeconds;
+		const enterBankDistance = 0.5 * Math.min(rollSeconds, turnSeconds) * (speed / 3600);
 		const turnAnticipationAngle = Math.min(this.options.maxTurnAnticipationAngle, Math.abs(turnAngle)) * Avionics.Utils.DEG2RAD;
 		return Math.min((turnRadius * Math.abs(Math.tan(turnAnticipationAngle / 2))) + enterBankDistance, this.options.maxTurnAnticipationDistance(planeState));
 	}
@@ -472,28 +475,28 @@ class LNavDirector {
 		SimVar.SetSimVarValue('L:WT_CJ4_XTK', 'number', xtk);
 		SimVar.SetSimVarValue('L:WT_CJ4_DTK', 'number', correctedDtk);
 
-		const interceptAngle = AutopilotMath.interceptAngle(xtk, navSensitivity, 30);
-		const bearingToWaypoint = Avionics.Utils.computeGreatCircleHeading(planeState.position, legEnd);
-		const deltaAngle = Math.abs(Avionics.Utils.diffAngle(dtk, bearingToWaypoint));
-
+		// Follow the leg tangent. Distance to the fix must not increase steering gain.
 		const fullDeflection = LNavDirector.getFullDeflectionValue(navSensitivity, navSensitivityScalar);
-		const prevXtk = Number.isFinite(LNavDirector.previousDeviation) ? LNavDirector.previousDeviation : xtk;
-		// Frame-rate-independent ground-track closure damping (prevents stalling parallel off track or S-turning).
-		let interceptRateScalar = 1;
-		if (Math.abs(xtk) < (fullDeflection / 2) && Number.isFinite(planeState.trueTrack) && Number.isFinite(planeState.groundSpeed) && planeState.groundSpeed > 30) {
-			const trackErrRad = Avionics.Utils.diffAngle(dtk, planeState.trueTrack) * Avionics.Utils.DEG2RAD;
-			const closingSign = xtk !== 0 ? -Math.sign(xtk) : 0;
-			const closingSpeed = Math.max(0, closingSign * planeState.groundSpeed * Math.sin(trackErrRad));
+		const speed = planeState.groundSpeed;
+		let interceptAngle;
+		if (Number.isFinite(speed) && speed > 30) {
+			const nmPerSecond = speed / 3600;
+			const lookAhead = 20 + 4 * (Number.isFinite(fullDeflection) ? fullDeflection : 2);
+			// Frame-rate-independent ground-track closure damping (prevents stalling parallel off track or S-turning).
+			const trackError = Number.isFinite(planeState.trueTrack)
+				? ((planeState.trueTrack - dtk + 540) % 360) - 180 : 0;
+			const drift = nmPerSecond * Math.sin(trackError * Avionics.Utils.DEG2RAD);
 			// Scale damping smoothly by closure rate relative to deflection window; never zero out capture authority.
-			const dampRatio = Math.min(closingSpeed / Math.max(fullDeflection * 35, 10), 0.75);
-			interceptRateScalar = 1 - dampRatio;
-		} else if (Number.isFinite(prevXtk) && Math.abs(xtk) < (fullDeflection / 2)) {
-			const interceptRate = Math.sign(prevXtk) === 1
-				? Math.max(prevXtk - xtk, 0)
-				: -1 * Math.min(prevXtk - xtk, 0);
-			interceptRateScalar = Math.max(0.25, 1 - Math.min(interceptRate / (fullDeflection / 10), 0.75));
+			const projectedXtk = xtk + drift * 5;
+			const angle = Math.atan2(projectedXtk, nmPerSecond * lookAhead) * Avionics.Utils.RAD2DEG;
+			// During a large fly-by turn, roll toward the outbound course first.
+			const blend = Math.min(1, Math.max(0, (Math.abs(trackError) - 20) / 50));
+			const captureWeight = 1 - blend * blend * (3 - 2 * blend);
+			interceptAngle = -30 * Math.tanh(angle / 30) * captureWeight;
+		} else {
+			interceptAngle = AutopilotMath.interceptAngle(xtk, navSensitivity, 30);
 		}
-		const headingToSet = deltaAngle < Math.abs(interceptAngle) ? AutopilotMath.normalizeHeading(dtk + (interceptAngle * interceptRateScalar)) : bearingToWaypoint;
+		const headingToSet = AutopilotMath.normalizeHeading(dtk + interceptAngle);
 		/*
 		console.log('Intercept angle: ' + interceptAngle);
 		console.log('delta angle: ' + deltaAngle);

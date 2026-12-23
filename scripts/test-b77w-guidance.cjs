@@ -2814,3 +2814,75 @@ console.log('PASS lagged climb and descent level-off, stable altitude guard and 
     assert(x + radius + 1 < 500 * 0.68);
 }
 console.log('PASS both bearing labels and pointers through OFF, marker clearance');
+
+// Exercise the shipped spherical geometry and lateral director in an isolated gauge.
+{
+    let bug;
+    const diffAngle = (from, to) => ((to - from + 540) % 360) - 180;
+    const env = vm.createContext({
+        Avionics: { Utils: { DEG2RAD: Math.PI / 180, RAD2DEG: 180 / Math.PI, diffAngle,
+            computeGreatCircleHeading: (a, b) => bearing(a, b) } },
+        GeoMath: { correctMagvar: (course, variation) => course - variation },
+        SimVar: { GetSimVarValue: () => 0, SetSimVarValue() {} },
+        Coherent: { call(event, slot, heading) {
+            assert.equal(event, 'HEADING_BUG_SET');
+            assert.equal(slot, 2);
+            bug = heading;
+        } }
+    });
+    for (const file of [wt + '../WT_GCMath.js', wt + 'AutopilotMath.js', wt + 'LNavDirector.js']) {
+        vm.runInContext(fs.readFileSync(path.join(pages, file), 'utf8'), env, { filename: file });
+    }
+    const { director, bearing } = vm.runInContext(`({ director: LNavDirector,
+        bearing: (a,b) => new LatLon(a.lat,a.long).initialBearingTo(new LatLon(b.lat,b.long)) })`, env);
+    const from = { lat: -1, long: 0 };
+    function guide(offset, track, speed, remaining, extra = {}, execute = true) {
+        bug = undefined;
+        const state = { position: { lat: 0, long: offset / 60 }, groundSpeed: speed,
+            trueTrack: track, trueAirspeed: speed, ...extra };
+        director.trackLeg(from, { lat: remaining / 60, long: 0 }, state, 0, 1, execute);
+        return bug === undefined ? undefined : diffAngle(0, bug);
+    }
+    const nav = Object.create(director.prototype);
+    env.Simplane = { getTrueSpeed: () => 450 };
+    env.LateralNavModeState = { LNAV: 'LNAV' };
+    nav.options = vm.runInContext('new LNavDirectorOptions()', env);
+    nav.navModeSelector = { currentLateralActiveState: 'LNAV' };
+    nav.resolveBankKnobPosition();
+    const cruise = { groundSpeed: 450, trueAirspeed: 450, bankAngle: 0, windSpeed: 0,
+        windDirection: 0, trueHeading: 310, trueTrack: 310, position: { lat: 0, long: 0 } };
+    assert(nav.getAnticipationDistance(cruise, 1) < 0.2, 'shallow bend should not sequence miles early');
+    assert(nav.getAnticipationDistance(cruise, 90) > 4);
+    const fix = coordinates => ({ infos: { coordinates } });
+    nav.handleTurnCompleting(cruise, 0, fix(from), fix({ lat: 1, long: 0 }), 0, 1);
+    assert(Math.abs(diffAngle(0, bug)) < 10, 'turn toward outbound leg without a 90-degree command');
+    const left = guide(0.5, 0, 450, 100);
+    assert(left < -4 && left > -20);
+    assert(Math.abs(left - guide(0.5, 0, 450, 1.1)) < 0.01, 'same leg, same correction near fix');
+    assert(Math.abs(left + guide(-0.5, 0, 450, 100)) < 0.01);
+    assert(guide(0.5, 350, 450, 100) > left, 'reduce intercept while closing');
+    assert.equal(guide(0.5, 0, 450, 100, {}, false), undefined);
+    assert(Math.abs(guide(0, 0, 200, 10, { windDirection: 90, windSpeed: 20, magVar: 3 }) - 2.739) < 0.01);
+    for (const speed of [155, 250, 450]) {
+        for (const dt of [0.1, 0.25, 0.5]) for (const initial of [0, -20]) {
+            let x = 0.7, track = initial, rate = 0, peakOpposite = 0;
+            let direction = 0, reversals = 0;
+            for (let t = 0; t < 150; t += dt) {
+                const cmd = guide(x, (track + 360) % 360, speed, 40 - t * speed / 3600);
+                const limit = 500 / speed;
+                const wanted = Math.max(-limit, Math.min(limit, (cmd - track) / 5));
+                rate += (wanted - rate) * (1 - Math.exp(-dt / 3));
+                if (Math.abs(rate) > 0.05) {
+                    if (direction * rate < 0) reversals++;
+                    direction = Math.sign(rate);
+                }
+                track += dt * rate;
+                x += speed / 3600 * dt * Math.sin(track * Math.PI / 180);
+                peakOpposite = Math.max(peakOpposite, -x);
+            }
+            assert(reversals <= 1, 'LNAV repeated turn reversal');
+            assert(peakOpposite < 0.02 && Math.abs(x) < 0.01, 'LNAV ' + [speed, dt, peakOpposite, x]);
+        }
+    }
+}
+console.log('PASS LNAV leg capture, closure damping, wind correction and lagged bank response');
