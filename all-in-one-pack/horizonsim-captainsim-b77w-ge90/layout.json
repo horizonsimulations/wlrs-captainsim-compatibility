@@ -617,18 +617,18 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Engine.css",
-      "size": 4925,
-      "date": 134421170924351564
+      "size": 6400,
+      "date": 134424837893668537
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Engine.html",
-      "size": 2435,
-      "date": 133681665402996116
+      "size": 6829,
+      "date": 134424836973586141
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Engine.js",
-      "size": 12617,
-      "date": 133671237300469677
+      "size": 18477,
+      "date": 134424837894672901
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_FCTL.css",
@@ -692,18 +692,18 @@
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Stat.css",
-      "size": 1814,
-      "date": 134421170924377122
+      "size": 1918,
+      "date": 134424832875284235
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Stat.html",
-      "size": 5107,
-      "date": 134421052347243602
+      "size": 5334,
+      "date": 134424837894741100
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_LowerEICAS_Stat.js",
-      "size": 14991,
-      "date": 134421052206111036
+      "size": 15482,
+      "date": 134424837894672901
     },
     {
       "path": "html_ui/Pages/VCockpit/Instruments/Airliners/B77W/EICAS/Pages/B777_UpperEICAS.css",
@@ -1806,14 +1806,9 @@
       "date": 134424783029706579
     },
     {
-      "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/panel/Captain_Sim.m773.sys.wasm",
-      "size": 1199141,
-      "date": 133590671870639906
-    },
-    {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/panel/panel.cfg",
-      "size": 2619,
-      "date": 133691655226537784
+      "size": 2508,
+      "date": 134424837894877957
     },
     {
       "path": "SimObjects/Airplanes/CS_B777-300ER_GE115B/panel/panel.xml",

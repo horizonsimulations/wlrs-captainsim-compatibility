@@ -1,0 +1,36 @@
+Horizon Simulations | Boeing 777-300ER GE90 | 0.9.16 public beta
+
+REQUIREMENTS
+Microsoft Flight Simulator 2020 on PC and the separately installed Captain Sim
+777-300ER v1.4.0. This update covers the 777-300ER GE90 only. Compatibility
+with MSFS 2024 and other Captain Sim variants has not been verified.
+
+CLEAN INSTALL OR UPDATE
+1. Close MSFS. Keep the original Captain Sim aircraft installed.
+2. Move any previous B77W mod outside Community, or disable its Addons Linker
+   link. Disable older WorldlinerRS, Horizon or Salty compatibility packs
+   that modify the same 777-300ER. Keep a backup for rollback.
+3. Extract this ZIP to a temporary folder. Copy only the folder named
+   horizonsim-captainsim-b77w-ge90 into your active Community folder.
+   Addons Linker users can link that folder from their library instead.
+   Use one copy. No additional WorldlinerRS or Salty package is needed.
+4. Check the folder structure. These files must be directly inside the mod
+   folder, with no extra version or ZIP folder in between.
+
+   Community\horizonsim-captainsim-b77w-ge90\manifest.json
+   Community\horizonsim-captainsim-b77w-ge90\layout.json
+
+5. Confirm package_version is 0.9.16 in manifest.json. Start MSFS and load
+   the Captain Sim 777-300ER with a default livery for the first flight.
+
+FIRST FLIGHT
+Check the engine fan animations, nose lights, stabilizer trim indication,
+overhead flags and ENG and STAT pages. This version omits the old system
+WASM. Leave the original Captain Sim installation unchanged.
+
+For SimBrief, generate a flight plan, enter your pilot ID or username on
+the FMC SimBrief page and select CHECK before requesting the route.
+
+If instruments are blank, check for duplicate packages or nested folders.
+To roll back, close MSFS, move this mod outside Community and restore the
+previous folder or link. Please read CHANGELOG.md before flying an ILS.
